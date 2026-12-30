@@ -39,7 +39,7 @@ class _TamanacoAppState extends State<TamanacoApp> {
   Widget build(BuildContext context) {
     final router = widget.router ?? _router!;
     return MaterialApp.router(
-      title: 'Tamanaco Tennis',
+      title: 'Tamanaco',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       routerConfig: router,
