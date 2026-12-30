@@ -10,10 +10,19 @@ class FinancesRemoteService {
 
   final Dio _dio;
 
-  Future<PlayerSelfAccount> getMyAccount() async {
+  Future<PlayerSelfAccount> getMyAccount({
+    String? fromDate,
+    String? toDate,
+  }) async {
     try {
-      final response = await _dio
-          .get<Map<String, Object?>>('/finances/my-account/statement');
+      final query = <String, Object?>{
+        if (fromDate != null && fromDate.isNotEmpty) 'fromDate': fromDate,
+        if (toDate != null && toDate.isNotEmpty) 'toDate': toDate,
+      };
+      final response = await _dio.get<Map<String, Object?>>(
+        '/finances/my-account/statement',
+        queryParameters: query.isEmpty ? null : query,
+      );
       final data = response.data;
       if (data == null) {
         throw const ApiException(

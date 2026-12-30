@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// Clearly distinguishes cached/offline data from live server responses.
 class CacheBanner extends StatelessWidget {
   const CacheBanner({
@@ -22,8 +24,13 @@ class CacheBanner extends StatelessWidget {
     }
 
     final scheme = Theme.of(context).colorScheme;
-    final bgColor = !isOnline ? const Color(0xFFFFF3E0) : scheme.primaryContainer;
-    final fgColor = !isOnline ? const Color(0xFF7A4100) : scheme.onPrimaryContainer;
+    final isDark = AppTheme.isDark(context);
+    final bgColor = !isOnline
+        ? (isDark ? AppTheme.darkWarningSoft : const Color(0xFFFFF3E0))
+        : scheme.primaryContainer;
+    final fgColor = !isOnline
+        ? (isDark ? AppTheme.darkWarning : const Color(0xFF7A4100))
+        : scheme.onPrimaryContainer;
     final icon = !isOnline ? Icons.wifi_off_rounded : Icons.history_rounded;
 
     final timestamp = cachedAt == null ? '' : ' · ${_formatTime(cachedAt!)}';

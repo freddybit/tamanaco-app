@@ -36,15 +36,28 @@ final class _FakeDirectoryRemoteService extends DirectoryRemoteService {
   _FakeDirectoryRemoteService() : super(dio: Dio());
 
   List<DirectoryPlayer> nextPlayers = const <DirectoryPlayer>[];
+  List<DirectoryClub> nextClubs = const <DirectoryClub>[
+    DirectoryClub(clubKey: 1, clubName: 'Tamanaco'),
+    DirectoryClub(clubKey: 2, clubName: 'Lagunita'),
+  ];
+  int? lastClubKey;
   ApiException? nextError;
 
   @override
   Future<List<DirectoryPlayer>> listDirectory({
     String? search,
     String? sex,
+    int? clubKey,
   }) async {
+    lastClubKey = clubKey;
     if (nextError != null) throw nextError!;
     return nextPlayers;
+  }
+
+  @override
+  Future<List<DirectoryClub>> getClubs() async {
+    if (nextError != null) throw nextError!;
+    return nextClubs;
   }
 }
 
@@ -69,7 +82,7 @@ const _samplePlayers = <DirectoryPlayer>[
     profileKey: 2,
     fullName: 'María López',
     sex: 'F',
-    clubs: <DirectoryClub>[DirectoryClub(clubKey: 1, clubName: 'Tamanaco')],
+    clubs: <DirectoryClub>[DirectoryClub(clubKey: 2, clubName: 'Lagunita')],
     tennisCategories: <DirectoryCategory>[],
   ),
 ];
@@ -97,15 +110,31 @@ void main() {
     expect(json.containsKey('emails'), isFalse);
   });
 
-  test('load populates directory list and caches full result', () async {
+  test('load populates directory list, clubs, and caches full result', () async {
     remote.nextPlayers = _samplePlayers;
 
     await viewModel.load();
 
     expect(viewModel.status, ViewStatus.success);
     expect(viewModel.players.length, 2);
+    expect(viewModel.clubs.length, 2);
     expect(viewModel.isFromCache, isFalse);
     expect(await cacheStore.readJson('directory_players_all'), isNotNull);
+    expect(await cacheStore.readJson('directory_clubs_all'), isNotNull);
+  });
+
+  test('applyFilters sends clubKey to remote and clears cleanly', () async {
+    remote.nextPlayers = <DirectoryPlayer>[_samplePlayers.last];
+
+    await viewModel.applyFilters(clubFilter: 2, updateClub: true);
+
+    expect(remote.lastClubKey, 2);
+    expect(viewModel.clubFilter, 2);
+    expect(viewModel.hasActiveFilters, isTrue);
+
+    await viewModel.clearFilters();
+    expect(remote.lastClubKey, isNull);
+    expect(viewModel.hasActiveFilters, isFalse);
   });
 
   test('load sets empty state when API returns empty list', () async {
@@ -117,7 +146,7 @@ void main() {
     expect(viewModel.players, isEmpty);
   });
 
-  test('offline fallback filters cached players by search and sex', () async {
+  test('offline fallback filters cached players by search, sex, and clubKey', () async {
     await cacheStore.writeJson(
       'directory_players_all',
       _samplePlayers.map((p) => p.toJson()).toList(growable: false),
@@ -128,11 +157,20 @@ void main() {
       statusCode: 0,
     );
 
-    await viewModel.applyFilters(search: 'maría', sexFilter: 'F');
+    await viewModel.applyFilters(
+      search: 'maría',
+      sexFilter: 'F',
+      clubFilter: 2,
+      updateSex: true,
+      updateClub: true,
+    );
 
     expect(viewModel.status, ViewStatus.success);
     expect(viewModel.isFromCache, isTrue);
     expect(viewModel.players.length, 1);
     expect(viewModel.players.first.fullName, 'María López');
+
+    await viewModel.applyFilters(clubFilter: 1, updateClub: true);
+    expect(viewModel.status, ViewStatus.empty);
   });
 }

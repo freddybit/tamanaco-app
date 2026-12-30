@@ -245,7 +245,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 14),
                   decoration: BoxDecoration(
-                    color: AppTheme.brandBorder,
+                    color: AppTheme.borderColor(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -254,7 +254,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 'Editar perfil deportivo',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: AppTheme.headingColor(context),
                     ),
               ),
               const SizedBox(height: 16),
@@ -262,12 +262,16 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppTheme.brandDangerSoft,
+                    color: AppTheme.isDark(context)
+                        ? AppTheme.darkDangerSoft
+                        : AppTheme.brandDangerSoft,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     vm.mutationError!,
-                    style: const TextStyle(color: AppTheme.brandDanger),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -336,8 +340,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                           _birthday ?? 'Seleccionar fecha',
                           style: TextStyle(
                             color: _birthday != null
-                                ? AppTheme.brandTextMain
-                                : AppTheme.brandTextMuted,
+                                ? AppTheme.textPrimary(context)
+                                : AppTheme.textMuted(context),
                           ),
                         ),
                       ),
@@ -402,7 +406,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   ),
                   child: Text(
                     widget.profile.placeName ?? 'Catálogo no disponible sin red',
-                    style: const TextStyle(color: AppTheme.brandTextMuted),
+                    style: TextStyle(color: AppTheme.textMuted(context)),
                   ),
                 )
               else
@@ -441,11 +445,14 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 ],
               ),
               if (_phoneRows.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 8),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     'Sin teléfonos registrados.',
-                    style: TextStyle(color: AppTheme.brandTextMuted, fontSize: 13),
+                    style: TextStyle(
+                      color: AppTheme.textMuted(context),
+                      fontSize: 13,
+                    ),
                   ),
                 )
               else
@@ -517,9 +524,9 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                         ),
                         IconButton(
                           tooltip: 'Quitar teléfono',
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_outline,
-                            color: AppTheme.brandDanger,
+                            color: Theme.of(context).colorScheme.error,
                           ),
                           onPressed: () => _removePhone(i),
                         ),
@@ -586,10 +593,10 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: AppTheme.brandNavy,
+        color: AppTheme.headingColor(context),
       ),
     );
   }
@@ -649,10 +656,10 @@ class _DeactivateProfileSheetState extends State<_DeactivateProfileSheet> {
                   ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Esta acción desactivará tu ficha deportiva y cerrará tu sesión. '
               'Para confirmar, ingresa tu contraseña actual.',
-              style: TextStyle(color: AppTheme.brandTextMuted, fontSize: 13),
+              style: TextStyle(color: AppTheme.textMuted(context), fontSize: 13),
             ),
             const SizedBox(height: 16),
             if (vm.mutationError != null) ...<Widget>[

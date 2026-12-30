@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../theme/app_theme.dart';
@@ -21,15 +22,18 @@ class MainShellView extends StatelessWidget {
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AppTheme.brandBorder)),
+        decoration: BoxDecoration(
+          color: AppTheme.cardColor(context),
+          border: Border(
+            top: BorderSide(color: AppTheme.borderColor(context)),
+          ),
         ),
         child: SafeArea(
           top: false,
           child: NavigationBar(
             selectedIndex: navigationShell.currentIndex,
             onDestinationSelected: (index) {
+              HapticFeedback.selectionClick();
               navigationShell.goBranch(
                 index,
                 initialLocation: index == navigationShell.currentIndex,
@@ -80,7 +84,9 @@ class _PendingBadge extends StatelessWidget {
       return icon;
     }
     return Badge(
-      backgroundColor: AppTheme.brandDanger,
+      backgroundColor: AppTheme.isDark(context)
+          ? AppTheme.darkDanger
+          : AppTheme.brandDanger,
       label: Text(count > 99 ? '99+' : '$count'),
       child: icon,
     );

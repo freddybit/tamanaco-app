@@ -29,6 +29,7 @@ class TamanacoAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return AppBar(
       titleSpacing: showLogo && !(Navigator.of(context).canPop()) ? 16 : 0,
       title: Row(
@@ -41,14 +42,16 @@ class TamanacoAppBar extends StatelessWidget implements PreferredSizeWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.brandBorder),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: AppTheme.brandNavy.withValues(alpha: 0.06),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                border: Border.all(color: AppTheme.borderColor(context)),
+                boxShadow: isDark
+                    ? null
+                    : <BoxShadow>[
+                        BoxShadow(
+                          color: AppTheme.brandNavy.withValues(alpha: 0.06),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
               ),
               child: Image.asset(
                 'assets/images/tamanaco_logo.png',
@@ -67,8 +70,8 @@ class TamanacoAppBar extends StatelessWidget implements PreferredSizeWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppTheme.brandNavy,
+                  style: TextStyle(
+                    color: AppTheme.headingColor(context),
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
@@ -79,8 +82,8 @@ class TamanacoAppBar extends StatelessWidget implements PreferredSizeWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.brandTextMuted,
+                    style: TextStyle(
+                      color: AppTheme.textMuted(context),
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
                     ),
@@ -108,17 +111,18 @@ class _BrandedAppBarBottom extends StatelessWidget implements PreferredSizeWidge
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         ?extra,
         Container(
           height: TamanacoAppBar._accentBarHeight,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: <Color>[
-                AppTheme.brandPrimary,
-                AppTheme.brandSecondary,
+                scheme.primary,
+                scheme.secondary,
               ],
             ),
           ),

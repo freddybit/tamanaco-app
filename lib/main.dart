@@ -6,6 +6,7 @@ import 'core/network/connectivity_service.dart';
 import 'core/network/dio_client.dart';
 import 'core/storage/local_cache_store.dart';
 import 'core/storage/secure_token_store.dart';
+import 'core/theme/theme_controller.dart';
 import 'features/auth/data/repositories/auth_repository.dart';
 import 'features/auth/data/services/auth_remote_service.dart';
 import 'features/auth/presentation/view_models/auth_view_model.dart';
@@ -31,6 +32,7 @@ void main() {
   final tokenStore = SecureTokenStore();
   final cacheStore = SharedPrefsCacheStore();
   final connectivityService = ConnectivityService();
+  final themeController = ThemeController()..load();
 
   late final AuthViewModel authViewModel;
   late final ProfileViewModel profileViewModel;
@@ -108,6 +110,7 @@ void main() {
         Provider<TokenStore>.value(value: tokenStore),
         Provider<LocalCacheStore>.value(value: cacheStore),
         Provider<DioClient>.value(value: dioClient),
+        ChangeNotifierProvider<ThemeController>.value(value: themeController),
         ChangeNotifierProvider<ConnectivityService>.value(
           value: connectivityService,
         ),

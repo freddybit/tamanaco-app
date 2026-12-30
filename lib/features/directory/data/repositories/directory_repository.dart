@@ -28,7 +28,8 @@ final class DirectoryDetailResult {
   final PlayerMatchHistory history;
 }
 
-/// Repository for public sports directory with offline cache fallback for list reads.
+/// Repository for public sports directory with offline cache fallback for list
+/// and club filter reads.
 final class DirectoryRepository {
   DirectoryRepository({
     required this._remoteService,
@@ -36,6 +37,7 @@ final class DirectoryRepository {
   });
 
   static const String _cacheKey = 'directory_players_all';
+  static const String _clubsCacheKey = 'directory_clubs_all';
 
   final DirectoryRemoteService _remoteService;
   final LocalCacheStore _cacheStore;
@@ -43,14 +45,17 @@ final class DirectoryRepository {
   Future<DirectoryListResult> fetchPlayers({
     String? search,
     String? sex,
+    int? clubKey,
   }) async {
-    final isFiltered =
-        (search != null && search.trim().isNotEmpty) || (sex == 'M' || sex == 'F');
+    final isFiltered = (search != null && search.trim().isNotEmpty) ||
+        (sex == 'M' || sex == 'F') ||
+        clubKey != null;
 
     try {
       final players = await _remoteService.listDirectory(
         search: search,
         sex: sex,
+        clubKey: clubKey,
       );
       if (!isFiltered) {
         await _cacheStore.writeJson(
@@ -61,12 +66,47 @@ final class DirectoryRepository {
       return DirectoryListResult(players: players, isFromCache: false);
     } on ApiException catch (e) {
       if (e.isTransient) {
-        final cached = await _readCachedPlayers(search: search, sex: sex);
+        final cached = await _readCachedPlayers(
+          search: search,
+          sex: sex,
+          clubKey: clubKey,
+        );
         if (cached != null) {
           return cached;
         }
       }
       rethrow;
+    }
+  }
+
+  Future<List<DirectoryClub>> fetchClubs() async {
+    try {
+      final clubs = await _remoteService.getClubs();
+      await _cacheStore.writeJson(
+        _clubsCacheKey,
+        clubs.map((c) => c.toJson()).toList(growable: false),
+      );
+      return clubs;
+    } on ApiException catch (e) {
+      if (e.isTransient) {
+        final entry = await _cacheStore.readJson(_clubsCacheKey);
+        if (entry != null) {
+          try {
+            final decoded = jsonDecode(entry.payload);
+            if (decoded is List<Object?>) {
+              return decoded
+                  .whereType<Map<String, Object?>>()
+                  .map(DirectoryClub.fromJson)
+                  .toList(growable: false);
+            }
+          } on FormatException {
+            return const <DirectoryClub>[];
+          }
+        }
+      }
+      return const <DirectoryClub>[];
+    } catch (_) {
+      return const <DirectoryClub>[];
     }
   }
 
@@ -84,6 +124,7 @@ final class DirectoryRepository {
   Future<DirectoryListResult?> _readCachedPlayers({
     String? search,
     String? sex,
+    int? clubKey,
   }) async {
     final entry = await _cacheStore.readJson(_cacheKey);
     if (entry == null) {
@@ -108,6 +149,11 @@ final class DirectoryRepository {
       if (sex == 'M' || sex == 'F') {
         players = players
             .where((p) => p.sex.toUpperCase().startsWith(sex!))
+            .toList(growable: false);
+      }
+      if (clubKey != null) {
+        players = players
+            .where((p) => p.clubs.any((c) => c.clubKey == clubKey))
             .toList(growable: false);
       }
 

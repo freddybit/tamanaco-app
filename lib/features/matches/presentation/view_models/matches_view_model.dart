@@ -138,6 +138,22 @@ final class MatchesViewModel extends ChangeNotifier {
         ));
   }
 
+  Future<bool> updateProposal({
+    required int tourKey,
+    required int matchKey,
+    required String status,
+    int? winnerSlot,
+    List<SetScoreInput>? sets,
+  }) async {
+    return _runMutation(() => _repository.updateProposal(
+          tourKey: tourKey,
+          matchKey: matchKey,
+          status: status,
+          winnerSlot: winnerSlot,
+          sets: sets,
+        ));
+  }
+
   Future<bool> _runMutation(Future<void> Function() action) async {
     _isMutating = true;
     _actionError = null;

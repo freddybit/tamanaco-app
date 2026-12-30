@@ -37,8 +37,16 @@ final class _FakeFinancesRemoteService extends FinancesRemoteService {
   PlayerSelfAccount? nextAccount;
   Object? nextError;
 
+  String? lastFromDate;
+  String? lastToDate;
+
   @override
-  Future<PlayerSelfAccount> getMyAccount() async {
+  Future<PlayerSelfAccount> getMyAccount({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    lastFromDate = fromDate;
+    lastToDate = toDate;
     if (nextError != null) throw nextError!;
     return nextAccount!;
   }
@@ -168,6 +176,37 @@ void main() {
     expect(viewModel.account?.totalPending, 25.0);
     expect(viewModel.isFromCache, isFalse);
     expect(await cacheStore.readJson('finances_my_account'), isNotNull);
+  });
+
+  test('selectPeriod sends ISO date bounds without overwriting all-history cache', () async {
+    final range = FinancesViewModel.computeRange(
+      StatementPeriodPreset.last30Days,
+      DateTime(2026, 12, 30),
+    );
+    expect(range.fromDate, '2026-12-01');
+    expect(range.toDate, '2026-12-30');
+
+    final monthRange = FinancesViewModel.computeRange(
+      StatementPeriodPreset.thisMonth,
+      DateTime(2026, 12, 15),
+    );
+    expect(monthRange.fromDate, '2026-12-01');
+    expect(monthRange.toDate, '2026-12-15');
+
+    final yearRange = FinancesViewModel.computeRange(
+      StatementPeriodPreset.thisYear,
+      DateTime(2026, 12, 15),
+    );
+    expect(yearRange.fromDate, '2026-01-01');
+    expect(yearRange.toDate, '2026-12-15');
+
+    remote.nextAccount = _sampleAccount;
+    await viewModel.selectPeriod(StatementPeriodPreset.thisMonth);
+
+    expect(viewModel.selectedPeriod, StatementPeriodPreset.thisMonth);
+    expect(remote.lastFromDate, isNotNull);
+    expect(remote.lastToDate, isNotNull);
+    expect(await cacheStore.readJson('finances_my_account'), isNull);
   });
 
   test('offline fallback returns cached account statement on transient error', () async {

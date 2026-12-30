@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 /// Wraps mutating controls (reporting/confirming results, editing profile) so
 /// they are visibly disabled with a clear message when the device is offline.
 class OfflineGuard extends StatelessWidget {
@@ -7,7 +9,8 @@ class OfflineGuard extends StatelessWidget {
     super.key,
     required this.isOnline,
     required this.child,
-    this.offlineMessage = 'Necesitas conexión a internet para realizar esta acción.',
+    this.offlineMessage =
+        'Necesitas conexión a internet para realizar esta acción.',
   });
 
   final bool isOnline;
@@ -20,6 +23,10 @@ class OfflineGuard extends StatelessWidget {
       return child;
     }
 
+    final warningColor = AppTheme.isDark(context)
+        ? AppTheme.darkWarning
+        : const Color(0xFF7A4100);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -31,13 +38,13 @@ class OfflineGuard extends StatelessWidget {
         const SizedBox(height: 6),
         Row(
           children: <Widget>[
-            const Icon(Icons.cloud_off_outlined, size: 16, color: Color(0xFF7A4100)),
+            Icon(Icons.cloud_off_outlined, size: 16, color: warningColor),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 offlineMessage,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF7A4100),
+                      color: warningColor,
                     ),
               ),
             ),

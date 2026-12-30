@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/theme_controller.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
+import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
 import '../../../auth/presentation/views/account_security_sheets.dart';
@@ -66,6 +69,7 @@ class _ProfileViewState extends State<ProfileView> {
     final profileVm = context.watch<ProfileViewModel?>();
     final financesVm = context.watch<FinancesViewModel?>();
     final matchesVm = context.watch<MatchesViewModel?>();
+    final themeController = context.watch<ThemeController?>();
     final connectivity = context.watch<ConnectivityService?>();
     final isOnline = connectivity?.isOnline ?? true;
     final user = authVm?.currentUser;
@@ -106,9 +110,11 @@ class _ProfileViewState extends State<ProfileView> {
                       user?.email,
                       authVm,
                       financesVm,
+                      themeController,
                     )
                   : AsyncStateView(
                       status: profileVm.status,
+                      skeletonPreset: SkeletonPreset.profile,
                       errorMessage: profileVm.errorMessage,
                       onRetry: () => _refreshAll(profileVm, financesVm),
                       child: RefreshIndicator(
@@ -160,12 +166,16 @@ class _ProfileViewState extends State<ProfileView> {
                               ),
                               const SizedBox(height: 16),
                             ],
-                            const Text(
+                            if (themeController != null) ...<Widget>[
+                              _AppearanceCard(controller: themeController),
+                              const SizedBox(height: 16),
+                            ],
+                            Text(
                               'Seguridad de la cuenta',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.brandTextMuted,
+                                color: AppTheme.textMuted(context),
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -173,9 +183,9 @@ class _ProfileViewState extends State<ProfileView> {
                               child: Column(
                                 children: <Widget>[
                                   ListTile(
-                                    leading: const Icon(
+                                    leading: Icon(
                                       Icons.email_outlined,
-                                      color: AppTheme.brandPrimary,
+                                      color: scheme.primary,
                                     ),
                                     title: const Text('Cambiar correo'),
                                     trailing: const Icon(Icons.chevron_right),
@@ -186,9 +196,9 @@ class _ProfileViewState extends State<ProfileView> {
                                   ),
                                   const Divider(height: 1),
                                   ListTile(
-                                    leading: const Icon(
+                                    leading: Icon(
                                       Icons.lock_reset_outlined,
-                                      color: AppTheme.brandPrimary,
+                                      color: scheme.primary,
                                     ),
                                     title: const Text('Cambiar contraseña'),
                                     trailing: const Icon(Icons.chevron_right),
@@ -257,6 +267,7 @@ class _ProfileViewState extends State<ProfileView> {
     String? email,
     AuthViewModel? authVm,
     FinancesViewModel? financesVm,
+    ThemeController? themeController,
   ) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -272,6 +283,10 @@ class _ProfileViewState extends State<ProfileView> {
             financesVm: financesVm,
             onTap: () => context.push(AppRoutes.account),
           ),
+        ],
+        if (themeController != null) ...<Widget>[
+          const SizedBox(height: 16),
+          _AppearanceCard(controller: themeController),
         ],
       ],
     );
@@ -310,6 +325,72 @@ class _ProfileViewState extends State<ProfileView> {
   }
 }
 
+class _AppearanceCard extends StatelessWidget {
+  const _AppearanceCard({required this.controller});
+
+  final ThemeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.palette_outlined,
+                  size: 19,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Apariencia',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.headingColor(context),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<ThemeMode>(
+                segments: const <ButtonSegment<ThemeMode>>[
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Claro'),
+                    icon: Icon(Icons.light_mode_outlined, size: 17),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Oscuro'),
+                    icon: Icon(Icons.dark_mode_outlined, size: 17),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('Sistema'),
+                    icon: Icon(Icons.brightness_auto_outlined, size: 17),
+                  ),
+                ],
+                selected: <ThemeMode>{controller.themeMode},
+                onSelectionChanged: (selected) {
+                  HapticFeedback.selectionClick();
+                  controller.setThemeMode(selected.first);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _IdentityCard extends StatelessWidget {
   const _IdentityCard({
     this.profile,
@@ -326,6 +407,10 @@ class _IdentityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = profile;
+    final scheme = Theme.of(context).colorScheme;
+    final photoUrl = p?.photoOneUrl;
+    final canZoom = resolveRemoteImageUrl(photoUrl) != null;
+
     final detailRows = <Widget>[
       if (p?.identityDocument != null)
         _InfoChip(
@@ -356,9 +441,9 @@ class _IdentityCard extends StatelessWidget {
         children: <Widget>[
           Container(
             height: 6,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: <Color>[AppTheme.brandPrimary, AppTheme.brandSecondary],
+                colors: <Color>[scheme.primary, scheme.secondary],
               ),
             ),
           ),
@@ -369,11 +454,20 @@ class _IdentityCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    PlayerAvatar(
-                      name: fullName,
-                      photoUrl: p?.photoOneUrl,
-                      radius: 36,
-                      ringColor: AppTheme.brandPrimary,
+                    GestureDetector(
+                      onTap: canZoom
+                          ? () => showPhotoLightbox(
+                                context,
+                                imageUrl: photoUrl!,
+                                title: fullName,
+                              )
+                          : null,
+                      child: PlayerAvatar(
+                        name: fullName,
+                        photoUrl: photoUrl,
+                        radius: 36,
+                        ringColor: scheme.primary,
+                      ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
@@ -384,10 +478,10 @@ class _IdentityCard extends StatelessWidget {
                             fullName,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: AppTheme.headingColor(context),
                               height: 1.2,
                             ),
                           ),
@@ -397,9 +491,9 @@ class _IdentityCard extends StatelessWidget {
                               email,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppTheme.brandTextMuted,
+                                color: AppTheme.textMuted(context),
                               ),
                             ),
                           ],
@@ -446,10 +540,10 @@ class _IdentityCard extends StatelessWidget {
                       children: p.clubs
                           .map(
                             (club) => Chip(
-                              avatar: const Icon(
+                              avatar: Icon(
                                 Icons.apartment_outlined,
                                 size: 15,
-                                color: AppTheme.brandPrimary,
+                                color: scheme.primary,
                               ),
                               label: Text(club.clubName),
                               visualDensity: VisualDensity.compact,
@@ -476,8 +570,13 @@ class _RoleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = isGreen ? AppTheme.brandSecondarySoft : AppTheme.brandPrimarySoft;
-    final fg = isGreen ? AppTheme.brandSecondary : AppTheme.brandPrimary;
+    final isDark = AppTheme.isDark(context);
+    final bg = isGreen
+        ? (isDark ? AppTheme.darkSecondarySoft : AppTheme.brandSecondarySoft)
+        : (isDark ? AppTheme.darkPrimarySoft : AppTheme.brandPrimarySoft);
+    final fg = isGreen
+        ? (isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary)
+        : (isDark ? AppTheme.darkPrimary : AppTheme.brandPrimary);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
@@ -507,13 +606,13 @@ class _InfoChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(icon, size: 15, color: AppTheme.brandTextMuted),
+        Icon(icon, size: 15, color: AppTheme.textMuted(context)),
         const SizedBox(width: 4),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.5,
-            color: AppTheme.brandTextMain,
+            color: AppTheme.textPrimary(context),
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -535,32 +634,37 @@ class _AccountSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final acc = financesVm.account;
     final status = financesVm.status;
+    final isDark = AppTheme.isDark(context);
+    final scheme = Theme.of(context).colorScheme;
 
     Widget content;
     if (status == ViewStatus.loading && acc == null) {
-      content = const Row(
+      content = Row(
         children: <Widget>[
-          SizedBox(
+          const SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
-          SizedBox(width: 12),
+          const SizedBox(width: 12),
           Text(
             'Cargando resumen financiero...',
-            style: TextStyle(color: AppTheme.brandTextMuted),
+            style: TextStyle(color: AppTheme.textMuted(context)),
           ),
         ],
       );
     } else if (status == ViewStatus.error && acc == null) {
       content = Row(
         children: <Widget>[
-          const Icon(Icons.error_outline, color: AppTheme.brandDanger),
+          Icon(Icons.error_outline, color: scheme.error),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               financesVm.errorMessage ?? 'No se pudo cargar tu cuenta.',
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.brandTextMuted),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.textMuted(context),
+              ),
             ),
           ),
           TextButton(
@@ -571,10 +675,12 @@ class _AccountSummaryCard extends StatelessWidget {
       );
     } else if (acc != null) {
       final isDelinquent = acc.isDelinquent;
-      final badgeColor =
-          isDelinquent ? AppTheme.brandDanger : AppTheme.brandSecondary;
-      final badgeBg =
-          isDelinquent ? AppTheme.brandDangerSoft : AppTheme.brandSecondarySoft;
+      final badgeColor = isDelinquent
+          ? (isDark ? AppTheme.darkDanger : AppTheme.brandDanger)
+          : (isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary);
+      final badgeBg = isDelinquent
+          ? (isDark ? AppTheme.darkDangerSoft : AppTheme.brandDangerSoft)
+          : (isDark ? AppTheme.darkSecondarySoft : AppTheme.brandSecondarySoft);
       final currency = acc.account.currency;
 
       content = Column(
@@ -582,18 +688,18 @@ class _AccountSummaryCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(
+              Icon(
                 Icons.account_balance_wallet_outlined,
-                color: AppTheme.brandPrimary,
+                color: scheme.primary,
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Mi Estado de Cuenta',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.headingColor(context),
                   ),
                 ),
               ),
@@ -615,7 +721,7 @@ class _AccountSummaryCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.chevron_right, color: AppTheme.brandTextMuted),
+              Icon(Icons.chevron_right, color: AppTheme.textMuted(context)),
             ],
           ),
           const SizedBox(height: 12),
@@ -625,11 +731,11 @@ class _AccountSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text(
+                    Text(
                       'Saldo actual',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: AppTheme.brandTextMuted,
+                        color: AppTheme.textMuted(context),
                       ),
                     ),
                     Text(
@@ -638,8 +744,12 @@ class _AccountSummaryCard extends StatelessWidget {
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                         color: acc.account.balance < 0
-                            ? AppTheme.brandDanger
-                            : AppTheme.brandSecondary,
+                            ? (isDark
+                                ? AppTheme.darkDanger
+                                : AppTheme.brandDanger)
+                            : (isDark
+                                ? AppTheme.darkSecondary
+                                : AppTheme.brandSecondary),
                       ).tabular,
                     ),
                   ],
@@ -649,19 +759,19 @@ class _AccountSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    const Text(
+                    Text(
                       'Total pendiente',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: AppTheme.brandTextMuted,
+                        color: AppTheme.textMuted(context),
                       ),
                     ),
                     Text(
                       _formatMoney(acc.totalPending, currency),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.brandNavy,
+                        color: AppTheme.headingColor(context),
                       ).tabular,
                     ),
                   ],
@@ -672,17 +782,17 @@ class _AccountSummaryCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'Cuenta #${acc.account.accountNumber} · Toca para ver detalle (solo lectura)',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
-              color: AppTheme.brandTextMuted,
+              color: AppTheme.textMuted(context),
             ),
           ),
         ],
       );
     } else {
-      content = const Text(
+      content = Text(
         'Toca para consultar tu estado de cuenta.',
-        style: TextStyle(color: AppTheme.brandTextMuted),
+        style: TextStyle(color: AppTheme.textMuted(context)),
       );
     }
 
@@ -711,33 +821,65 @@ class _StatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final scheme = Theme.of(context).colorScheme;
+    final winRate = summary.played > 0
+        ? (summary.won / summary.played).clamp(0.0, 1.0)
+        : 0.0;
+    final winRatePct = winRate * 100;
+    final winColor = isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Text(
-              'Estadísticas y rachas',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Estadísticas y rachas',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.headingColor(context),
+                    ),
+                  ),
+                ),
+                Text(
+                  '${winRatePct.toStringAsFixed(0)}% victorias',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: winColor,
+                  ).tabular,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: winRate,
+                minHeight: 8,
+                backgroundColor: winColor.withValues(alpha: 0.14),
+                valueColor: AlwaysStoppedAnimation<Color>(winColor),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Row(
               children: <Widget>[
                 _MetricTile(label: 'Jugados', value: '${summary.played}'),
                 _MetricTile(
                   label: 'Victorias',
                   value: '${summary.won}',
-                  color: AppTheme.brandSecondary,
+                  color: winColor,
                 ),
                 _MetricTile(
                   label: 'Derrotas',
                   value: '${summary.lost}',
-                  color: AppTheme.brandDanger,
+                  color: isDark ? AppTheme.darkDanger : AppTheme.brandDanger,
                 ),
               ],
             ),
@@ -748,13 +890,13 @@ class _StatsCard extends StatelessWidget {
                   label: 'Racha actual',
                   value: '${summary.currentWinStreak}',
                   color: summary.currentWinStreak > 0
-                      ? AppTheme.brandSecondary
-                      : AppTheme.brandNavy,
+                      ? winColor
+                      : AppTheme.headingColor(context),
                 ),
                 _MetricTile(
                   label: 'Mejor racha',
                   value: '${summary.bestWinStreak}',
-                  color: AppTheme.brandPrimary,
+                  color: scheme.primary,
                 ),
                 _MetricTile(label: 'Pendientes', value: '${summary.pending}'),
               ],
@@ -787,16 +929,16 @@ class _MetricTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: color ?? AppTheme.brandNavy,
+              color: color ?? AppTheme.headingColor(context),
             ).tabular,
           ),
           const SizedBox(height: 2),
           Text(
             label,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: AppTheme.brandTextMuted,
+              color: AppTheme.textMuted(context),
             ),
           ),
         ],
@@ -805,127 +947,167 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-class _MatchHistorySection extends StatelessWidget {
+class _MatchHistorySection extends StatefulWidget {
   const _MatchHistorySection({required this.matches});
 
   final List<PlayerMatchHistoryItem> matches;
 
   @override
+  State<_MatchHistorySection> createState() => _MatchHistorySectionState();
+}
+
+class _MatchHistorySectionState extends State<_MatchHistorySection> {
+  static const int _initialLimit = 5;
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final matches = widget.matches;
+    final hasMore = matches.length > _initialLimit;
+    final visible = _expanded || !hasMore
+        ? matches
+        : matches.take(_initialLimit).toList(growable: false);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const Text(
-          'Historial de partidos',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.brandTextMuted,
-          ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Historial de partidos (${matches.length})',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textMuted(context),
+                ),
+              ),
+            ),
+            if (hasMore)
+              TextButton(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _expanded = !_expanded);
+                },
+                child: Text(
+                  _expanded ? 'Ver menos' : 'Ver todo (${matches.length})',
+                ),
+              ),
+          ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         if (matches.isEmpty)
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(20),
+              padding: const EdgeInsets.all(20),
               child: Center(
                 child: Text(
                   'Aún no tienes partidos registrados en tu historial.',
-                  style: TextStyle(color: AppTheme.brandTextMuted),
+                  style: TextStyle(color: AppTheme.textMuted(context)),
                 ),
               ),
             ),
           )
         else
-          ...matches.map((match) => _MatchHistoryCard(match: match)),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: List<Widget>.generate(visible.length, (index) {
+                final m = visible[index];
+                return Column(
+                  children: <Widget>[
+                    _CompactScoreboardRow(match: m),
+                    if (index < visible.length - 1) const Divider(height: 1),
+                  ],
+                );
+              }),
+            ),
+          ),
       ],
     );
   }
 }
 
-class _MatchHistoryCard extends StatelessWidget {
-  const _MatchHistoryCard({required this.match});
+class _CompactScoreboardRow extends StatelessWidget {
+  const _CompactScoreboardRow({required this.match});
 
   final PlayerMatchHistoryItem match;
 
   @override
   Widget build(BuildContext context) {
-    final (badgeText, badgeColor) = switch (match.outcome) {
-      'WIN' => ('Victoria', AppTheme.brandSecondary),
-      'LOSS' => ('Derrota', AppTheme.brandDanger),
-      'BYE' => ('BYE', AppTheme.brandTextMuted),
-      _ => ('Pendiente', AppTheme.brandWarning),
+    final isDark = AppTheme.isDark(context);
+    final (shortBadge, badgeColor) = switch (match.outcome) {
+      'WIN' => ('G', isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary),
+      'LOSS' => ('P', isDark ? AppTheme.darkDanger : AppTheme.brandDanger),
+      'BYE' => ('B', AppTheme.textMuted(context)),
+      _ => ('·', isDark ? AppTheme.darkWarning : AppTheme.brandWarning),
     };
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              shortBadge,
+              style: TextStyle(
+                color: badgeColor,
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Expanded(
-                  child: Text(
-                    '${match.tourName} · ${match.stageName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.brandTextMuted,
-                    ),
+                Text(
+                  'vs ${match.opponentLabel.isNotEmpty ? match.opponentLabel : 'Por definir'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: AppTheme.headingColor(context),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      color: badgeColor,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+                const SizedBox(height: 2),
+                Text(
+                  <String>[
+                    match.tourName,
+                    match.stageName,
+                    if (match.partner != null) 'c/ ${match.partner!.fullName}',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textMuted(context),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+          ),
+          if (match.scoreFormatted.isNotEmpty) ...<Widget>[
+            const SizedBox(width: 10),
             Text(
-              'vs ${match.opponentLabel.isNotEmpty ? match.opponentLabel : 'Por definir'}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: AppTheme.brandNavy,
-              ),
+              match.scoreFormatted,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.textPrimary(context),
+              ).tabular,
             ),
-            if (match.partner != null) ...<Widget>[
-              const SizedBox(height: 2),
-              Text(
-                'Pareja: ${match.partner!.fullName}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.brandTextMuted,
-                ),
-              ),
-            ],
-            if (match.scoreFormatted.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(
-                match.scoreFormatted,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.brandTextMain,
-                ).tabular,
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

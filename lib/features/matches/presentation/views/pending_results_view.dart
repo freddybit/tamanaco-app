@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -9,12 +10,14 @@ import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
 import '../../../../core/widgets/offline_guard.dart';
+import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
 import '../../domain/models/pending_results.dart';
 import '../view_models/matches_view_model.dart';
 import 'match_flyer_view.dart';
+import 'report_result_sheet.dart';
 
 class PendingResultsView extends StatefulWidget {
   const PendingResultsView({super.key});
@@ -45,6 +48,8 @@ class _PendingResultsViewState extends State<PendingResultsView> {
   Widget build(BuildContext context) {
     final vm = context.watch<MatchesViewModel?>();
     final isOnline = context.watch<ConnectivityService?>()?.isOnline ?? true;
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = AppTheme.isDark(context);
 
     if (vm == null) {
       return const StagePlaceholderView(
@@ -101,6 +106,7 @@ class _PendingResultsViewState extends State<PendingResultsView> {
                   ],
                   selected: <MatchesTab>{vm.activeTab},
                   onSelectionChanged: (selected) {
+                    HapticFeedback.selectionClick();
                     vm.selectTab(selected.first);
                   },
                 ),
@@ -109,17 +115,20 @@ class _PendingResultsViewState extends State<PendingResultsView> {
             if (vm.actionError != null)
               Container(
                 width: double.infinity,
-                color: AppTheme.brandDangerSoft,
+                color: isDark
+                    ? AppTheme.darkDangerSoft
+                    : AppTheme.brandDangerSoft,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text(
                   vm.actionError!,
-                  style: const TextStyle(color: AppTheme.brandDanger),
+                  style: TextStyle(color: scheme.error),
                 ),
               ),
             Expanded(
               child: AsyncStateView(
                 status: vm.status,
+                skeletonPreset: SkeletonPreset.cards,
                 errorMessage: vm.errorMessage,
                 emptyTitle: isToPlayTab
                     ? 'Sin partidos por jugar'
@@ -133,9 +142,12 @@ class _PendingResultsViewState extends State<PendingResultsView> {
                 onRetry: vm.load,
                 child: RefreshIndicator(
                   onRefresh: vm.load,
-                  child: isToPlayTab
-                      ? _buildUpcomingList(context, vm)
-                      : _buildResultsList(context, vm, isOnline),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: isToPlayTab
+                        ? _buildUpcomingList(context, vm, isOnline)
+                        : _buildResultsList(context, vm, isOnline),
+                  ),
                 ),
               ),
             ),
@@ -145,17 +157,48 @@ class _PendingResultsViewState extends State<PendingResultsView> {
     );
   }
 
-  Widget _buildUpcomingList(BuildContext context, MatchesViewModel vm) {
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      itemCount: vm.upcomingMatches.length,
-      itemBuilder: (context, index) {
-        final item = vm.upcomingMatches[index];
-        return _UpcomingMatchCard(
-          item: item,
-          onTap: () => context.push('/portal/tournaments/${item.tourKey}'),
-        );
-      },
+  Widget _buildUpcomingList(
+    BuildContext context,
+    MatchesViewModel vm,
+    bool isOnline,
+  ) {
+    final matches = vm.upcomingMatches;
+    final heroMatch = matches.first;
+    final remaining = matches.skip(1).toList(growable: false);
+
+    return ListView(
+      key: const ValueKey<String>('matches-upcoming-list'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      children: <Widget>[
+        _NextMatchHeroCard(
+          item: heroMatch,
+          isOnline: isOnline,
+          isBusy: vm.isMutating,
+          onOpenTournament: () =>
+              context.push('/portal/tournaments/${heroMatch.tourKey}'),
+          onReport: heroMatch.hasBothSlots
+              ? () => _reportUpcoming(context, vm, heroMatch)
+              : null,
+        ),
+        if (remaining.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 14),
+          _SectionHeader(
+            title: 'Próximos partidos',
+            count: remaining.length,
+          ),
+          ...remaining.map(
+            (item) => _UpcomingMatchCard(
+              item: item,
+              isOnline: isOnline,
+              isBusy: vm.isMutating,
+              onTap: () => context.push('/portal/tournaments/${item.tourKey}'),
+              onReport: item.hasBothSlots
+                  ? () => _reportUpcoming(context, vm, item)
+                  : null,
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -165,7 +208,8 @@ class _PendingResultsViewState extends State<PendingResultsView> {
     bool isOnline,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      key: const ValueKey<String>('matches-results-list'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
       children: <Widget>[
         if (vm.payload.awaitingMyConfirmation.isNotEmpty) ...<Widget>[
           _SectionHeader(
@@ -178,6 +222,7 @@ class _PendingResultsViewState extends State<PendingResultsView> {
               isOnline: isOnline,
               isBusy: vm.isMutating,
               canRespond: true,
+              canEdit: false,
               canDelete: false,
               onConfirm: () => _confirm(context, vm, item),
               onDispute: () => _dispute(context, vm, item),
@@ -196,7 +241,9 @@ class _PendingResultsViewState extends State<PendingResultsView> {
               isOnline: isOnline,
               isBusy: vm.isMutating,
               canRespond: false,
+              canEdit: true,
               canDelete: true,
+              onEdit: () => _editProposal(context, vm, item),
               onDelete: () => _delete(context, vm, item),
             ),
           ),
@@ -213,6 +260,7 @@ class _PendingResultsViewState extends State<PendingResultsView> {
               isOnline: isOnline,
               isBusy: vm.isMutating,
               canRespond: false,
+              canEdit: false,
               canDelete: false,
             ),
           ),
@@ -221,11 +269,81 @@ class _PendingResultsViewState extends State<PendingResultsView> {
     );
   }
 
+  Future<void> _reportUpcoming(
+    BuildContext context,
+    MatchesViewModel vm,
+    UpcomingMatchItem item,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final sent = await showReportResultSheet(
+      context,
+      slot1Label: item.slot1Label,
+      slot2Label: item.slot2Label,
+      onSubmit: ({required status, winnerSlot, sets}) async {
+        final ok = await vm.submitProposal(
+          tourKey: item.tourKey,
+          matchKey: item.matchKey,
+          status: status,
+          winnerSlot: winnerSlot,
+          sets: sets,
+        );
+        return ok
+            ? null
+            : (vm.actionError ?? 'No se pudo enviar la propuesta.');
+      },
+    );
+    if (sent && mounted) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Resultado enviado. Queda pendiente de confirmación del rival.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _editProposal(
+    BuildContext context,
+    MatchesViewModel vm,
+    PendingResultItem item,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await showReportResultSheet(
+      context,
+      slot1Label: item.slot1Label,
+      slot2Label: item.slot2Label,
+      editingProposal: item.proposal,
+      onSubmit: ({required status, winnerSlot, sets}) async {
+        final ok = await vm.updateProposal(
+          tourKey: item.tourKey,
+          matchKey: item.matchKey,
+          status: status,
+          winnerSlot: winnerSlot,
+          sets: sets,
+        );
+        return ok
+            ? null
+            : (vm.actionError ?? 'No se pudo actualizar la propuesta.');
+      },
+    );
+    if (saved && mounted) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Propuesta actualizada. Espera la confirmación del rival.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _confirm(
     BuildContext context,
     MatchesViewModel vm,
     PendingResultItem item,
   ) async {
+    HapticFeedback.mediumImpact();
     final messenger = ScaffoldMessenger.of(context);
     final ok = await vm.confirmProposal(item);
     if (ok && mounted) {
@@ -296,11 +414,20 @@ class _PendingResultsViewState extends State<PendingResultsView> {
   }
 }
 
-class _UpcomingMatchCard extends StatelessWidget {
-  const _UpcomingMatchCard({required this.item, required this.onTap});
+class _NextMatchHeroCard extends StatelessWidget {
+  const _NextMatchHeroCard({
+    required this.item,
+    required this.isOnline,
+    required this.isBusy,
+    required this.onOpenTournament,
+    this.onReport,
+  });
 
   final UpcomingMatchItem item;
-  final VoidCallback onTap;
+  final bool isOnline;
+  final bool isBusy;
+  final VoidCallback onOpenTournament;
+  final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
@@ -309,11 +436,248 @@ class _UpcomingMatchCard extends StatelessWidget {
       secondaryColor: item.secondaryColor,
     );
     final isInProgress = item.status == 'IN_PROGRESS';
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            palette.primary,
+            Color.lerp(palette.primary, AppTheme.brandNavy, 0.35) ??
+                AppTheme.brandNavy,
+          ],
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: palette.primary.withValues(alpha: 0.24),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onOpenTournament,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            isInProgress
+                                ? Icons.play_circle_fill
+                                : Icons.sports_tennis,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            isInProgress
+                                ? 'EN JUEGO AHORA'
+                                : 'PRÓXIMO PARTIDO',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    TournamentLogoImage(
+                      logoUrl: item.logoUrl,
+                      size: 32,
+                      borderRadius: 8,
+                      borderColor: Colors.white.withValues(alpha: 0.5),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${item.tourName} · ${item.stageName} · R${item.roundNumber}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${item.slot1Label} vs ${item.slot2Label}',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    height: 1.2,
+                  ),
+                ),
+                if (item.scheduledAt != null || item.pitchName != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      if (item.scheduledAt != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.schedule_outlined,
+                              size: 15,
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _formatSchedule(item.scheduledAt!),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.95),
+                              ).tabular,
+                            ),
+                          ],
+                        ),
+                      if (item.pitchName != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.location_on_outlined,
+                              size: 15,
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              item.pitchName!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.95),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    if (onReport != null)
+                      Expanded(
+                        child: OfflineGuard(
+                          isOnline: isOnline,
+                          offlineMessage: 'Sin conexión para reportar.',
+                          child: ElevatedButton.icon(
+                            onPressed: isBusy ? null : onReport,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppTheme.brandNavy,
+                            ),
+                            icon: const Icon(Icons.edit_note_rounded, size: 20),
+                            label: const Text('Reportar resultado'),
+                          ),
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onOpenTournament,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: const Text('Esperando rival · Ver torneo'),
+                        ),
+                      ),
+                    if (onReport != null) ...<Widget>[
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: onOpenTournament,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: const Text('Torneo'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _formatSchedule(String raw) {
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return raw;
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$d/$m/${dt.year} · $hh:$mm';
+  }
+}
+
+class _UpcomingMatchCard extends StatelessWidget {
+  const _UpcomingMatchCard({
+    required this.item,
+    required this.isOnline,
+    required this.isBusy,
+    required this.onTap,
+    this.onReport,
+  });
+
+  final UpcomingMatchItem item;
+  final bool isOnline;
+  final bool isBusy;
+  final VoidCallback onTap;
+  final VoidCallback? onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final palette = TournamentTheme.fromHex(
+      primaryColor: item.primaryColor,
+      secondaryColor: item.secondaryColor,
+    );
+    final isInProgress = item.status == 'IN_PROGRESS';
     final statusLabel = isInProgress ? 'En juego' : 'Por jugar';
-    final statusBg =
-        isInProgress ? AppTheme.brandSecondarySoft : AppTheme.brandPrimarySoft;
-    final statusFg =
-        isInProgress ? AppTheme.brandSecondary : AppTheme.brandPrimary;
+    final statusBg = isInProgress
+        ? (isDark ? AppTheme.darkSecondarySoft : AppTheme.brandSecondarySoft)
+        : (isDark ? AppTheme.darkPrimarySoft : AppTheme.brandPrimarySoft);
+    final statusFg = isInProgress
+        ? (isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary)
+        : (isDark ? AppTheme.darkPrimary : AppTheme.brandPrimary);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -346,19 +710,19 @@ class _UpcomingMatchCard extends StatelessWidget {
                                 item.tourName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.brandNavy,
+                                  color: AppTheme.headingColor(context),
                                 ),
                               ),
                               Text(
                                 '${item.stageName} · Ronda ${item.roundNumber}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppTheme.brandTextMuted,
+                                  color: AppTheme.textMuted(context),
                                 ),
                               ),
                             ],
@@ -387,10 +751,10 @@ class _UpcomingMatchCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       '${item.slot1Label} vs ${item.slot2Label}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.brandTextMain,
+                        color: AppTheme.textPrimary(context),
                       ),
                     ),
                     if (item.scheduledAt != null ||
@@ -404,17 +768,19 @@ class _UpcomingMatchCard extends StatelessWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                const Icon(
+                                Icon(
                                   Icons.schedule_outlined,
                                   size: 14,
-                                  color: AppTheme.brandTextMuted,
+                                  color: AppTheme.textMuted(context),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _formatSchedule(item.scheduledAt!),
-                                  style: const TextStyle(
+                                  _NextMatchHeroCard._formatSchedule(
+                                    item.scheduledAt!,
+                                  ),
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: AppTheme.brandTextMuted,
+                                    color: AppTheme.textMuted(context),
                                   ).tabular,
                                 ),
                               ],
@@ -423,17 +789,17 @@ class _UpcomingMatchCard extends StatelessWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
-                                const Icon(
+                                Icon(
                                   Icons.sports_tennis_outlined,
                                   size: 14,
-                                  color: AppTheme.brandTextMuted,
+                                  color: AppTheme.textMuted(context),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   item.pitchName!,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: AppTheme.brandTextMuted,
+                                    color: AppTheme.textMuted(context),
                                   ),
                                 ),
                               ],
@@ -441,28 +807,28 @@ class _UpcomingMatchCard extends StatelessWidget {
                         ],
                       ),
                     ],
+                    if (onReport != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      OfflineGuard(
+                        isOnline: isOnline,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: isBusy ? null : onReport,
+                            icon: const Icon(Icons.edit_note_rounded, size: 18),
+                            label: const Text('Reportar'),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Icon(Icons.chevron_right, color: AppTheme.brandTextMuted),
             ),
           ],
         ),
       ),
     );
-  }
-
-  static String _formatSchedule(String raw) {
-    final dt = DateTime.tryParse(raw)?.toLocal();
-    if (dt == null) return raw;
-    final d = dt.day.toString().padLeft(2, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    return '$d/$m/${dt.year} · $hh:$mm';
   }
 }
 
@@ -478,10 +844,10 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         '$title ($count)',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: AppTheme.brandTextMuted,
+          color: AppTheme.textMuted(context),
         ),
       ),
     );
@@ -494,9 +860,11 @@ class _ProposalCard extends StatelessWidget {
     required this.isOnline,
     required this.isBusy,
     required this.canRespond,
+    required this.canEdit,
     required this.canDelete,
     this.onConfirm,
     this.onDispute,
+    this.onEdit,
     this.onDelete,
   });
 
@@ -504,9 +872,11 @@ class _ProposalCard extends StatelessWidget {
   final bool isOnline;
   final bool isBusy;
   final bool canRespond;
+  final bool canEdit;
   final bool canDelete;
   final VoidCallback? onConfirm;
   final VoidCallback? onDispute;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   @override
@@ -526,28 +896,28 @@ class _ProposalCard extends StatelessWidget {
               '${item.tourName} · ${item.stageName} · R${item.roundNumber}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.brandTextMuted,
+                color: AppTheme.textMuted(context),
               ),
             ),
             const SizedBox(height: 6),
             Text(
               '${item.slot1Label} vs ${item.slot2Label}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.brandNavy,
+                color: AppTheme.headingColor(context),
               ),
             ),
             if (score.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
               Text(
                 score,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.brandPrimary,
+                  color: scheme.primary,
                 ).tabular,
               ),
             ],
@@ -585,13 +955,32 @@ class _ProposalCard extends StatelessWidget {
                   ],
                 ),
               ),
-            if (canDelete)
+            if (canEdit || canDelete)
               OfflineGuard(
                 isOnline: isOnline,
-                child: OutlinedButton.icon(
-                  onPressed: isBusy ? null : onDelete,
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('Retirar propuesta'),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    if (canEdit)
+                      OutlinedButton.icon(
+                        onPressed: isBusy ? null : onEdit,
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Editar'),
+                      ),
+                    if (canDelete)
+                      OutlinedButton.icon(
+                        onPressed: isBusy ? null : onDelete,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: scheme.error,
+                          side: BorderSide(
+                            color: scheme.error.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('Retirar propuesta'),
+                      ),
+                  ],
                 ),
               ),
             const SizedBox(height: 6),

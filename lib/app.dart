@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
 import 'features/auth/presentation/view_models/auth_view_model.dart';
 
 class TamanacoApp extends StatefulWidget {
@@ -38,10 +39,13 @@ class _TamanacoAppState extends State<TamanacoApp> {
   @override
   Widget build(BuildContext context) {
     final router = widget.router ?? _router!;
+    final themeController = context.watch<ThemeController?>();
     return MaterialApp.router(
       title: 'Tamanaco',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeController?.themeMode ?? ThemeMode.light,
       routerConfig: router,
     );
   }

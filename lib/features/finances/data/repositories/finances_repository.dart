@@ -29,10 +29,21 @@ final class FinancesRepository {
   final FinancesRemoteService _remoteService;
   final LocalCacheStore _cacheStore;
 
-  Future<AccountSnapshot> fetchMyAccount() async {
+  Future<AccountSnapshot> fetchMyAccount({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    final isFullHistory =
+        (fromDate == null || fromDate.isEmpty) &&
+        (toDate == null || toDate.isEmpty);
     try {
-      final account = await _remoteService.getMyAccount();
-      await _cacheStore.writeJson(_cacheKey, account.toJson());
+      final account = await _remoteService.getMyAccount(
+        fromDate: fromDate,
+        toDate: toDate,
+      );
+      if (isFullHistory) {
+        await _cacheStore.writeJson(_cacheKey, account.toJson());
+      }
       return AccountSnapshot(account: account, isFromCache: false);
     } on ApiException catch (e) {
       if (e.isTransient) {

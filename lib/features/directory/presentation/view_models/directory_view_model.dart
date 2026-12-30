@@ -13,16 +13,23 @@ final class DirectoryViewModel extends ChangeNotifier {
 
   ViewStatus _status = ViewStatus.loading;
   List<DirectoryPlayer> _players = const <DirectoryPlayer>[];
+  List<DirectoryClub> _clubs = const <DirectoryClub>[];
+  bool _clubsLoaded = false;
   String _search = '';
   String? _sexFilter;
+  int? _clubFilter;
   bool _isFromCache = false;
   DateTime? _cachedAt;
   String? _errorMessage;
 
   ViewStatus get status => _status;
   List<DirectoryPlayer> get players => _players;
+  List<DirectoryClub> get clubs => _clubs;
   String get search => _search;
   String? get sexFilter => _sexFilter;
+  int? get clubFilter => _clubFilter;
+  bool get hasActiveFilters =>
+      _search.trim().isNotEmpty || _sexFilter != null || _clubFilter != null;
   bool get isFromCache => _isFromCache;
   DateTime? get cachedAt => _cachedAt;
   String? get errorMessage => _errorMessage;
@@ -33,10 +40,17 @@ final class DirectoryViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _repository.fetchPlayers(
+      final resultFuture = _repository.fetchPlayers(
         search: _search,
         sex: _sexFilter,
+        clubKey: _clubFilter,
       );
+      if (!_clubsLoaded) {
+        final clubs = await _repository.fetchClubs();
+        _clubs = clubs;
+        _clubsLoaded = true;
+      }
+      final result = await resultFuture;
       _players = result.players;
       _isFromCache = result.isFromCache;
       _cachedAt = result.cachedAt;
@@ -52,17 +66,33 @@ final class DirectoryViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> applyFilters({String? search, String? sexFilter}) async {
+  Future<void> applyFilters({
+    String? search,
+    String? sexFilter,
+    int? clubFilter,
+    bool updateSex = false,
+    bool updateClub = false,
+  }) async {
     if (search != null) {
       _search = search;
     }
-    _sexFilter = sexFilter;
+    if (updateSex) {
+      _sexFilter = sexFilter;
+    } else if (sexFilter != null) {
+      _sexFilter = sexFilter;
+    }
+    if (updateClub) {
+      _clubFilter = clubFilter;
+    } else if (clubFilter != null) {
+      _clubFilter = clubFilter;
+    }
     await load();
   }
 
   Future<void> clearFilters() async {
     _search = '';
     _sexFilter = null;
+    _clubFilter = null;
     await load();
   }
 

@@ -20,6 +20,19 @@ final class SetScoreInput {
   final int? tiePlayerTwo;
   final bool? superTieBreak;
 
+  factory SetScoreInput.fromJson(Map<String, Object?> json) {
+    return SetScoreInput(
+      setNumber: jsonInt(json['setNumber'], 1),
+      gamesPlayerOne: jsonInt(json['gamesPlayerOne']),
+      gamesPlayerTwo: jsonInt(json['gamesPlayerTwo']),
+      tieBreak: json['tieBreak'] is bool ? json['tieBreak'] as bool : null,
+      tiePlayerOne: jsonNullableInt(json['tiePlayerOne']),
+      tiePlayerTwo: jsonNullableInt(json['tiePlayerTwo']),
+      superTieBreak:
+          json['superTieBreak'] is bool ? json['superTieBreak'] as bool : null,
+    );
+  }
+
   Map<String, Object?> toJson() => <String, Object?>{
         'setNumber': setNumber,
         'gamesPlayerOne': gamesPlayerOne,
@@ -41,6 +54,7 @@ final class MatchProposalSummary {
     this.scoreFormatted,
     this.disputeReason,
     this.proposedByName,
+    this.proposedSets = const <SetScoreInput>[],
   });
 
   final int proposalKey;
@@ -51,14 +65,18 @@ final class MatchProposalSummary {
   final String? scoreFormatted;
   final String? disputeReason;
   final String? proposedByName;
+  final List<SetScoreInput> proposedSets;
 
   factory MatchProposalSummary.fromJson(Map<String, Object?> json) {
     final resultRaw = jsonMap(json['proposedResult']);
     var proposedStatus = jsonNullableString(json['proposedStatus']);
     var winnerSlot =
         jsonNullableInt(json['proposedWinnerSlot'] ?? json['winnerSlot']);
-    String? score;
+    final rawSetsList = jsonMapList(json['proposedSets'] ?? resultRaw?['sets']);
+    final parsedSets =
+        rawSetsList.map(SetScoreInput.fromJson).toList(growable: false);
 
+    String? score;
     if (resultRaw != null) {
       proposedStatus ??= jsonNullableString(resultRaw['status']);
       winnerSlot ??= jsonNullableInt(resultRaw['winnerSlot']);
@@ -88,6 +106,7 @@ final class MatchProposalSummary {
       scoreFormatted: score,
       disputeReason: jsonNullableString(json['disputeReason']),
       proposedByName: jsonNullableString(json['proposedByName']),
+      proposedSets: parsedSets,
     );
   }
 
@@ -100,6 +119,8 @@ final class MatchProposalSummary {
         'scoreFormatted': scoreFormatted,
         'disputeReason': disputeReason,
         'proposedByName': proposedByName,
+        'proposedSets':
+            proposedSets.map((s) => s.toJson()).toList(growable: false),
       };
 }
 

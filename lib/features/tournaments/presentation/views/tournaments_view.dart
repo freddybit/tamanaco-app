@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +9,7 @@ import '../../../../core/theme/tournament_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
+import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
@@ -55,6 +57,8 @@ class _TournamentsViewState extends State<TournamentsView> {
       );
     }
 
+    final isMyTab = vm.activeTab == TournamentsTab.my;
+
     return Scaffold(
       appBar: TamanacoAppBar(
         title: 'Torneos',
@@ -96,6 +100,7 @@ class _TournamentsViewState extends State<TournamentsView> {
                   ],
                   selected: <TournamentsTab>{vm.activeTab},
                   onSelectionChanged: (selected) {
+                    HapticFeedback.selectionClick();
                     vm.selectTab(selected.first);
                   },
                 ),
@@ -104,30 +109,43 @@ class _TournamentsViewState extends State<TournamentsView> {
             Expanded(
               child: AsyncStateView(
                 status: vm.status,
+                skeletonPreset: SkeletonPreset.cards,
                 errorMessage: vm.errorMessage,
-                emptyTitle: vm.activeTab == TournamentsTab.my
+                emptyTitle: isMyTab
                     ? 'Aún no estás inscrito en torneos'
                     : 'No hay torneos disponibles',
-                emptySubtitle: vm.activeTab == TournamentsTab.my
-                    ? 'Explora los torneos activos en la pestaña Explorar.'
+                emptySubtitle: isMyTab
+                    ? 'Explora los torneos activos en el club y revisa sus fases y tablas.'
                     : 'Vuelve a consultar más tarde.',
                 emptyIcon: Icons.emoji_events_outlined,
+                emptyActionLabel: isMyTab ? 'Explorar torneos' : null,
+                emptyActionIcon: Icons.explore_outlined,
+                onEmptyAction: isMyTab
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        vm.selectTab(TournamentsTab.explore);
+                      }
+                    : null,
                 onRetry: vm.load,
                 child: RefreshIndicator(
                   onRefresh: vm.load,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    itemCount: vm.currentList.length,
-                    itemBuilder: (context, index) {
-                      final tour = vm.currentList[index];
-                      return _TournamentCard(
-                        tournament: tour,
-                        onTap: () => context.push(
-                          '/portal/tournaments/${tour.tourKey}',
-                          extra: tour,
-                        ),
-                      );
-                    },
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: ListView.builder(
+                      key: ValueKey<TournamentsTab>(vm.activeTab),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      itemCount: vm.currentList.length,
+                      itemBuilder: (context, index) {
+                        final tour = vm.currentList[index];
+                        return _TournamentCard(
+                          tournament: tour,
+                          onTap: () => context.push(
+                            '/portal/tournaments/${tour.tourKey}',
+                            extra: tour,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -188,6 +206,7 @@ class _TournamentCard extends StatelessWidget {
                     size: 52,
                     borderRadius: 14,
                     borderColor: Colors.white,
+                    heroTag: 'tour-logo-${tournament.tourKey}',
                   ),
                 ),
                 if (tournament.isEnrolled)
@@ -235,10 +254,10 @@ class _TournamentCard extends StatelessWidget {
                     tournament.tourName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.brandNavy,
+                      color: AppTheme.headingColor(context),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -248,21 +267,25 @@ class _TournamentCard extends StatelessWidget {
                     children: <Widget>[
                       _PillBadge(
                         label: tournament.modality,
-                        bg: palette.primary.withValues(alpha: 0.12),
-                        fg: palette.primary,
+                        bg: palette.primary.withValues(alpha: 0.14),
+                        fg: AppTheme.isDark(context)
+                            ? Theme.of(context).colorScheme.primary
+                            : palette.primary,
                       ),
                       if (statusLabel.isNotEmpty)
                         _PillBadge(
                           label: statusLabel,
-                          bg: AppTheme.brandSubtle,
-                          fg: AppTheme.brandTextMain,
+                          bg: AppTheme.subtleSurface(context),
+                          fg: AppTheme.textPrimary(context),
                         ),
                       if (tournament.categoryName != null &&
                           tournament.categoryName!.isNotEmpty)
                         _PillBadge(
                           label: tournament.categoryName!,
-                          bg: palette.secondary.withValues(alpha: 0.12),
-                          fg: palette.secondary,
+                          bg: palette.secondary.withValues(alpha: 0.14),
+                          fg: AppTheme.isDark(context)
+                              ? Theme.of(context).colorScheme.secondary
+                              : palette.secondary,
                         ),
                     ],
                   ),
@@ -273,9 +296,9 @@ class _TournamentCard extends StatelessWidget {
                       'Participación: ${tournament.myLabel}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: AppTheme.brandTextMain,
+                        color: AppTheme.textPrimary(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -283,17 +306,17 @@ class _TournamentCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Row(
                     children: <Widget>[
-                      const Icon(
+                      Icon(
                         Icons.group_outlined,
                         size: 16,
-                        color: AppTheme.brandTextMuted,
+                        color: AppTheme.textMuted(context),
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '${tournament.participantsCount} inscritos',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AppTheme.brandTextMuted,
+                          color: AppTheme.textMuted(context),
                         ).tabular,
                       ),
                       const Spacer(),
@@ -302,13 +325,17 @@ class _TournamentCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: palette.primary,
+                          color: AppTheme.isDark(context)
+                              ? Theme.of(context).colorScheme.primary
+                              : palette.primary,
                         ),
                       ),
                       Icon(
                         Icons.chevron_right,
                         size: 18,
-                        color: palette.primary,
+                        color: AppTheme.isDark(context)
+                            ? Theme.of(context).colorScheme.primary
+                            : palette.primary,
                       ),
                     ],
                   ),

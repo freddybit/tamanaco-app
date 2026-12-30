@@ -38,6 +38,7 @@ final class _FakeMatchesRemoteService extends MatchesRemoteService {
   List<Map<String, Object?>> nextMyTournaments = const <Map<String, Object?>>[];
   ApiException? nextError;
   bool confirmed = false;
+  bool updated = false;
   String? disputedReason;
 
   @override
@@ -59,6 +60,18 @@ final class _FakeMatchesRemoteService extends MatchesRemoteService {
   }) async {
     if (nextError != null) throw nextError!;
     confirmed = true;
+  }
+
+  @override
+  Future<void> updateProposal({
+    required int tourKey,
+    required int matchKey,
+    required String status,
+    int? winnerSlot,
+    List<SetScoreInput>? sets,
+  }) async {
+    if (nextError != null) throw nextError!;
+    updated = true;
   }
 
   @override
@@ -107,7 +120,7 @@ void main() {
     viewModel = MatchesViewModel(repository: repository);
   });
 
-  test('MatchProposalSummary formats proposedSets and SetScoreInput matches backend DTO', () {
+  test('MatchProposalSummary formats proposedSets and round-trips for editing', () {
     final proposal = MatchProposalSummary.fromJson(<String, Object?>{
       'proposalKey': 12,
       'status': 'PENDING',
@@ -132,6 +145,12 @@ void main() {
     });
     expect(proposal.scoreFormatted, '7-6(5), 6-3');
     expect(proposal.winnerSlot, 1);
+    expect(proposal.proposedSets.length, 2);
+
+    final roundTripped = MatchProposalSummary.fromJson(proposal.toJson());
+    expect(roundTripped.proposedSets.length, 2);
+    expect(roundTripped.proposedSets.first.tieBreak, isTrue);
+    expect(roundTripped.proposedSets.first.tiePlayerTwo, 5);
 
     const setInput = SetScoreInput(
       setNumber: 1,
@@ -143,6 +162,21 @@ void main() {
       'gamesPlayerOne': 6,
       'gamesPlayerTwo': 4,
     });
+  });
+
+  test('updateProposal invokes PATCH remote method and reloads', () async {
+    remote.nextPayload = const PendingResultsPayload.empty();
+    final ok = await viewModel.updateProposal(
+      tourKey: 10,
+      matchKey: 99,
+      status: 'COMPLETED',
+      sets: const <SetScoreInput>[
+        SetScoreInput(setNumber: 1, gamesPlayerOne: 6, gamesPlayerTwo: 2),
+      ],
+    );
+
+    expect(ok, isTrue);
+    expect(remote.updated, isTrue);
   });
 
   test('load extracts pending-to-play matches excluding active proposals and BYEs', () async {

@@ -8,6 +8,7 @@ import '../../../../core/theme/tournament_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
+import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../domain/models/portal_tournament.dart';
 import '../view_models/tournaments_view_model.dart';
 
@@ -112,9 +113,14 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
   @override
   Widget build(BuildContext context) {
     final isOnline = context.watch<ConnectivityService?>()?.isOnline ?? true;
+    final isDark = AppTheme.isDark(context);
     final stats = _stats;
-    final primary = widget.palette.primary;
-    final secondary = widget.palette.secondary;
+    final primary = isDark
+        ? Theme.of(context).colorScheme.primary
+        : widget.palette.primary;
+    final secondary = isDark
+        ? Theme.of(context).colorScheme.secondary
+        : widget.palette.secondary;
 
     return DraggableScrollableSheet(
       expand: false,
@@ -129,7 +135,7 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
               height: 4,
               margin: const EdgeInsets.only(top: 10, bottom: 8),
               decoration: BoxDecoration(
-                color: AppTheme.brandBorder,
+                color: AppTheme.borderColor(context),
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
@@ -153,10 +159,10 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                               : widget.participantLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.brandNavy,
+                            color: AppTheme.headingColor(context),
                           ),
                         ),
                         if (stats != null)
@@ -171,9 +177,9 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                 .join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.brandTextMuted,
+                              color: AppTheme.textMuted(context),
                             ),
                           ),
                       ],
@@ -197,6 +203,7 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
             Expanded(
               child: AsyncStateView(
                 status: _status,
+                skeletonPreset: SkeletonPreset.detail,
                 errorMessage: _errorMessage,
                 onRetry: _load,
                 child: stats == null
@@ -214,10 +221,12 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                               children: <Widget>[
                                 ...stats.players.map(
                                   (pl) => Chip(
-                                    avatar: const Icon(
+                                    avatar: Icon(
                                       Icons.person_outline,
                                       size: 14,
-                                      color: AppTheme.brandPrimary,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
                                     ),
                                     label: Text(
                                       pl.rankingPosition != null
@@ -237,9 +246,13 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                     label: Text(
                                       '${stats.totals.pending} pendiente(s)',
                                     ),
-                                    backgroundColor: AppTheme.brandWarningSoft,
-                                    labelStyle: const TextStyle(
-                                      color: AppTheme.brandWarning,
+                                    backgroundColor: isDark
+                                        ? AppTheme.darkWarningSoft
+                                        : AppTheme.brandWarningSoft,
+                                    labelStyle: TextStyle(
+                                      color: isDark
+                                          ? AppTheme.darkWarning
+                                          : AppTheme.brandWarning,
                                       fontWeight: FontWeight.w700,
                                       fontSize: 12,
                                     ),
@@ -268,7 +281,7 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                           _EffectivenessBarCard(
                             title: 'Games',
                             pct: stats.totals.gamesWinPct,
-                            color: AppTheme.brandNavy,
+                            color: AppTheme.headingColor(context),
                             statsLine:
                                 'GJ ${stats.totals.gamesPlayed} · GG ${stats.totals.gamesWon} · GP ${stats.totals.gamesLost} · Dif ${stats.totals.gamesDiff >= 0 ? '+' : ''}${stats.totals.gamesDiff}',
                           ),
@@ -303,12 +316,12 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                           ),
                           if (stats.stages.isNotEmpty) ...<Widget>[
                             const SizedBox(height: 18),
-                            const Text(
+                            Text(
                               'Desglose por fase',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppTheme.brandNavy,
+                                color: AppTheme.headingColor(context),
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -325,9 +338,11 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                           Expanded(
                                             child: Text(
                                               st.stageName,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontWeight: FontWeight.w700,
-                                                color: AppTheme.brandNavy,
+                                                color: AppTheme.headingColor(
+                                                  context,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -343,9 +358,9 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                       const SizedBox(height: 4),
                                       Text(
                                         'P: ${st.won}-${st.lost} · Sets: ${st.setsWon}-${st.setsLost} · Games: ${st.gamesWon}-${st.gamesLost}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12.5,
-                                          color: AppTheme.brandTextMuted,
+                                          color: AppTheme.textMuted(context),
                                         ).tabular,
                                       ),
                                     ],
@@ -357,22 +372,22 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                           const SizedBox(height: 18),
                           Text(
                             'Partidos en este torneo (${stats.matches.length})',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.brandNavy,
+                              color: AppTheme.headingColor(context),
                             ),
                           ),
                           const SizedBox(height: 8),
                           if (stats.matches.isEmpty)
-                            const Card(
+                            Card(
                               child: Padding(
-                                padding: EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(16),
                                 child: Center(
                                   child: Text(
                                     'Aún no hay partidos disputados en este torneo.',
                                     style: TextStyle(
-                                      color: AppTheme.brandTextMuted,
+                                      color: AppTheme.textMuted(context),
                                     ),
                                   ),
                                 ),
@@ -381,10 +396,25 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                           else
                             ...stats.matches.map((m) {
                               final (badge, color) = switch (m.outcome) {
-                                'WIN' => ('Victoria', AppTheme.brandSecondary),
-                                'LOSS' => ('Derrota', AppTheme.brandDanger),
-                                'BYE' => ('BYE', AppTheme.brandTextMuted),
-                                _ => ('Pendiente', AppTheme.brandWarning),
+                                'WIN' => (
+                                    'Victoria',
+                                    isDark
+                                        ? AppTheme.darkSecondary
+                                        : AppTheme.brandSecondary,
+                                  ),
+                                'LOSS' => (
+                                    'Derrota',
+                                    isDark
+                                        ? AppTheme.darkDanger
+                                        : AppTheme.brandDanger,
+                                  ),
+                                'BYE' => ('BYE', AppTheme.textMuted(context)),
+                                _ => (
+                                    'Pendiente',
+                                    isDark
+                                        ? AppTheme.darkWarning
+                                        : AppTheme.brandWarning,
+                                  ),
                               };
                               final stagePrefix = m.parentStageName != null
                                   ? '${m.parentStageName} · ${m.stageName}'
@@ -396,9 +426,9 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                     'vs ${m.opponentLabel}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w700,
-                                      color: AppTheme.brandNavy,
+                                      color: AppTheme.headingColor(context),
                                     ),
                                   ),
                                   subtitle: Text(
@@ -525,9 +555,9 @@ class _EffectivenessBarCard extends StatelessWidget {
               children: <Widget>[
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.brandNavy,
+                    color: AppTheme.headingColor(context),
                   ),
                 ),
                 const Spacer(),
@@ -554,9 +584,9 @@ class _EffectivenessBarCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               statsLine,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: AppTheme.brandTextMuted,
+                color: AppTheme.textMuted(context),
               ).tabular,
             ),
           ],
@@ -576,16 +606,16 @@ class _MiniMetricBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppTheme.brandSubtle,
+        color: AppTheme.subtleSurface(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.brandBorder),
+        border: Border.all(color: AppTheme.borderColor(context)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: AppTheme.brandTextMain,
+          color: AppTheme.textPrimary(context),
         ).tabular,
       ),
     );

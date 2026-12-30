@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +10,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
+import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
@@ -22,10 +26,12 @@ class DirectoryView extends StatefulWidget {
 
 class _DirectoryViewState extends State<DirectoryView> {
   final _searchController = TextEditingController();
+  Timer? _debounce;
   bool _requestedLoad = false;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -47,6 +53,15 @@ class _DirectoryViewState extends State<DirectoryView> {
     }
   }
 
+  void _onSearchChanged(DirectoryViewModel vm, String value) {
+    setState(() {});
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      vm.applyFilters(search: value);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<DirectoryViewModel?>();
@@ -59,6 +74,10 @@ class _DirectoryViewState extends State<DirectoryView> {
         icon: Icons.groups_outlined,
       );
     }
+
+    final resultCountLabel = vm.players.length == 1
+        ? '1 jugador encontrado'
+        : '${vm.players.length} jugadores encontrados';
 
     return Scaffold(
       appBar: TamanacoAppBar(
@@ -83,8 +102,9 @@ class _DirectoryViewState extends State<DirectoryView> {
               onRefresh: isOnline ? vm.load : null,
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
                   TextField(
                     controller: _searchController,
@@ -98,62 +118,162 @@ class _DirectoryViewState extends State<DirectoryView> {
                               tooltip: 'Limpiar búsqueda',
                               icon: const Icon(Icons.close),
                               onPressed: () {
+                                _debounce?.cancel();
                                 _searchController.clear();
-                                vm.applyFilters(
-                                  search: '',
-                                  sexFilter: vm.sexFilter,
-                                );
+                                setState(() {});
+                                vm.applyFilters(search: '');
                               },
                             ),
                       isDense: true,
                     ),
-                    onSubmitted: (value) => vm.applyFilters(
-                      search: value,
-                      sexFilter: vm.sexFilter,
-                    ),
-                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (value) {
+                      _debounce?.cancel();
+                      vm.applyFilters(search: value);
+                    },
+                    onChanged: (value) => _onSearchChanged(vm, value),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: <Widget>[
-                      _SexChip(
-                        label: 'Todos',
-                        selected: vm.sexFilter == null,
-                        onTap: () => vm.applyFilters(
-                          search: _searchController.text,
-                          sexFilter: null,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: <Widget>[
+                        _FilterChip(
+                          label: 'Todos',
+                          selected: vm.sexFilter == null,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            vm.applyFilters(
+                              search: _searchController.text,
+                              sexFilter: null,
+                              updateSex: true,
+                            );
+                          },
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _SexChip(
-                        label: 'Masculino',
-                        selected: vm.sexFilter == 'M',
-                        onTap: () => vm.applyFilters(
-                          search: _searchController.text,
-                          sexFilter: 'M',
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: 'Masculino',
+                          selected: vm.sexFilter == 'M',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            vm.applyFilters(
+                              search: _searchController.text,
+                              sexFilter: 'M',
+                              updateSex: true,
+                            );
+                          },
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      _SexChip(
-                        label: 'Femenino',
-                        selected: vm.sexFilter == 'F',
-                        onTap: () => vm.applyFilters(
-                          search: _searchController.text,
-                          sexFilter: 'F',
+                        const SizedBox(width: 8),
+                        _FilterChip(
+                          label: 'Femenino',
+                          selected: vm.sexFilter == 'F',
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            vm.applyFilters(
+                              search: _searchController.text,
+                              sexFilter: 'F',
+                              updateSex: true,
+                            );
+                          },
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  if (vm.clubs.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: <Widget>[
+                          _FilterChip(
+                            label: 'Todos los clubes',
+                            selected: vm.clubFilter == null,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              vm.applyFilters(
+                                search: _searchController.text,
+                                clubFilter: null,
+                                updateClub: true,
+                              );
+                            },
+                          ),
+                          ...vm.clubs.map(
+                            (club) => Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: _FilterChip(
+                                label: club.clubName,
+                                selected: vm.clubFilter == club.clubKey,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  vm.applyFilters(
+                                    search: _searchController.text,
+                                    clubFilter: club.clubKey,
+                                    updateClub: true,
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (vm.status == ViewStatus.success ||
+                      vm.hasActiveFilters) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          vm.status == ViewStatus.loading
+                              ? 'Buscando...'
+                              : resultCountLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textMuted(context),
+                          ).tabular,
+                        ),
+                        const Spacer(),
+                        if (vm.hasActiveFilters)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () {
+                              _debounce?.cancel();
+                              _searchController.clear();
+                              setState(() {});
+                              vm.clearFilters();
+                            },
+                            icon: const Icon(Icons.filter_alt_off, size: 16),
+                            label: const Text('Limpiar'),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
             Expanded(
               child: AsyncStateView(
                 status: vm.status,
+                skeletonPreset: SkeletonPreset.list,
                 errorMessage: vm.errorMessage,
                 emptyTitle: 'Sin jugadores encontrados',
                 emptySubtitle: 'Prueba cambiando la búsqueda o los filtros.',
                 emptyIcon: Icons.person_search_outlined,
+                emptyActionLabel:
+                    vm.hasActiveFilters ? 'Limpiar filtros' : null,
+                emptyActionIcon: Icons.filter_alt_off,
+                onEmptyAction: vm.hasActiveFilters
+                    ? () {
+                        _debounce?.cancel();
+                        _searchController.clear();
+                        setState(() {});
+                        vm.clearFilters();
+                      }
+                    : null,
                 onRetry: vm.load,
                 child: RefreshIndicator(
                   onRefresh: vm.load,
@@ -181,8 +301,8 @@ class _DirectoryViewState extends State<DirectoryView> {
   }
 }
 
-class _SexChip extends StatelessWidget {
-  const _SexChip({
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -214,6 +334,7 @@ class _DirectoryPlayerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final stats = player.stats;
     final recordText =
         stats != null ? '${stats.matchesWon}G - ${stats.matchesLost}P' : null;
@@ -228,15 +349,18 @@ class _DirectoryPlayerCard extends StatelessWidget {
           name: player.fullName,
           photoUrl: player.photoOneUrl,
           radius: 24,
-          ringColor: AppTheme.brandPrimaryBorder,
+          ringColor: isDark
+              ? AppTheme.darkPrimaryBorder
+              : AppTheme.brandPrimaryBorder,
+          heroTag: 'player-avatar-${player.profileKey}',
         ),
         title: Text(
           player.fullName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w700,
-            color: AppTheme.brandNavy,
+            color: AppTheme.headingColor(context),
           ),
         ),
         subtitle: Text(
@@ -248,21 +372,28 @@ class _DirectoryPlayerCard extends StatelessWidget {
           ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: AppTheme.brandTextMuted, fontSize: 12.5),
+          style: TextStyle(
+            color: AppTheme.textMuted(context),
+            fontSize: 12.5,
+          ),
         ),
         trailing: recordText == null
-            ? const Icon(Icons.chevron_right, color: AppTheme.brandTextMuted)
+            ? Icon(Icons.chevron_right, color: AppTheme.textMuted(context))
             : Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppTheme.brandSecondarySoft,
+                  color: isDark
+                      ? AppTheme.darkSecondarySoft
+                      : AppTheme.brandSecondarySoft,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   recordText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.brandSecondary,
+                    color: isDark
+                        ? AppTheme.darkSecondary
+                        : AppTheme.brandSecondary,
                     fontWeight: FontWeight.w800,
                   ).tabular,
                 ),

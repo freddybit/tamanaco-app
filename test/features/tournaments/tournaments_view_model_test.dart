@@ -237,4 +237,124 @@ void main() {
     expect(cached.isFromCache, isTrue);
     expect(cached.stats.label, 'Carlos Pérez');
   });
+
+  test('PortalTournamentDetail parses standingsByStage and myMatches actions/proposal', () {
+    final detail = PortalTournamentDetail.fromJson(<String, Object?>{
+      'tournament': _sampleSummary.toJson(),
+      'isEnrolled': true,
+      'myParticipationKey': 1,
+      'participations': <Object?>[
+        <String, Object?>{'partKey': 1, 'label': 'Carlos Pérez'},
+        <String, Object?>{'partKey': 2, 'label': 'Luis Paz'},
+      ],
+      'graph': <String, Object?>{
+        'stages': <Object?>[
+          <String, Object?>{
+            'tournamentStageKey': 10,
+            'stageName': 'Grupo A',
+            'format': 'ROUND_ROBIN',
+            'parentStageKey': 1,
+            'matches': <Object?>[
+              <String, Object?>{
+                'matchKey': 55,
+                'roundNumber': 1,
+                'status': 'COMPLETED',
+                'isBye': false,
+                'winnerParticipationKey': 1,
+                'slots': <Object?>[
+                  <String, Object?>{
+                    'slotNumber': 1,
+                    'participationKey': 1,
+                    'label': 'Carlos Pérez',
+                  },
+                  <String, Object?>{
+                    'slotNumber': 2,
+                    'participationKey': 2,
+                    'label': 'Luis Paz',
+                  },
+                ],
+                'sets': <Object?>[
+                  <String, Object?>{
+                    'setNumber': 1,
+                    'gamesPlayerOne': 6,
+                    'gamesPlayerTwo': 4,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      'standingsByStage': <Object?>[
+        <String, Object?>{
+          'stageKey': 1,
+          'stageName': 'Fase de grupos',
+          'groups': <Object?>[
+            <String, Object?>{
+              'groupStageKey': 10,
+              'groupName': 'Grupo A',
+              'rows': <Object?>[
+                <String, Object?>{
+                  'participationKey': 1,
+                  'position': 1,
+                  'label': 'Carlos Pérez',
+                  'played': 1,
+                  'won': 1,
+                  'lost': 0,
+                  'points': 3,
+                  'gamesDiff': 2,
+                  'qualified': true,
+                  'qualifiedVia': 'GROUP',
+                  'isTied': false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      'globalStandings': <Object?>[],
+      'myMatches': <Object?>[
+        <String, Object?>{
+          'matchKey': 56,
+          'stageName': 'Grupo A',
+          'roundNumber': 2,
+          'status': 'PENDING',
+          'mySlot': 1,
+          'slots': <Object?>[
+            <String, Object?>{'slotNumber': 1, 'participationKey': 1, 'label': 'Carlos Pérez'},
+            <String, Object?>{'slotNumber': 2, 'participationKey': 2, 'label': 'Luis Paz'},
+          ],
+          'activeProposal': <String, Object?>{
+            'proposalKey': 8,
+            'status': 'PENDING_CONFIRMATION',
+            'proposerSlot': 1,
+            'proposedStatus': 'COMPLETED',
+            'proposedSets': <Object?>[
+              <String, Object?>{
+                'setNumber': 1,
+                'gamesPlayerOne': 6,
+                'gamesPlayerTwo': 3,
+              },
+            ],
+          },
+          'actions': <String, Object?>{
+            'canPropose': false,
+            'canEdit': true,
+            'canCancel': true,
+            'canConfirm': false,
+            'canDispute': false,
+          },
+        },
+      ],
+    });
+
+    expect(detail.standingsByStage.length, 1);
+    expect(detail.standingsByStage.first.groups.first.groupName, 'Grupo A');
+    expect(detail.standingsByStage.first.groups.first.rows.first.qualified, isTrue);
+    expect(detail.stages.first.parentStageKey, 1);
+    expect(detail.stages.first.matches.first.winnerParticipationKey, 1);
+    expect(detail.myMatches.first.actions?.canEdit, isTrue);
+    expect(detail.myMatches.first.actions?.canCancel, isTrue);
+    expect(detail.myMatches.first.activeProposal?.proposedSets.length, 1);
+  });
 }

@@ -1,4 +1,5 @@
 import '../../../../core/network/json_parsers.dart';
+import '../../../matches/domain/models/pending_results.dart';
 
 /// Summary card returned by `GET /tournaments/portal/my` and `/portal/explore`.
 final class PortalTournamentSummary {
@@ -138,6 +139,32 @@ final class PortalParticipant {
   }
 }
 
+final class MatchProposalActions {
+  const MatchProposalActions({
+    this.canPropose = false,
+    this.canEdit = false,
+    this.canCancel = false,
+    this.canConfirm = false,
+    this.canDispute = false,
+  });
+
+  final bool canPropose;
+  final bool canEdit;
+  final bool canCancel;
+  final bool canConfirm;
+  final bool canDispute;
+
+  factory MatchProposalActions.fromJson(Map<String, Object?> json) {
+    return MatchProposalActions(
+      canPropose: jsonBool(json['canPropose']),
+      canEdit: jsonBool(json['canEdit']),
+      canCancel: jsonBool(json['canCancel']),
+      canConfirm: jsonBool(json['canConfirm']),
+      canDispute: jsonBool(json['canDispute']),
+    );
+  }
+}
+
 final class PortalStandingRow {
   const PortalStandingRow({
     this.participationKey,
@@ -148,6 +175,14 @@ final class PortalStandingRow {
     required this.lost,
     required this.points,
     required this.gamesDiff,
+    this.qualified = false,
+    this.qualifiedVia,
+    this.isTied = false,
+    this.setsWon = 0,
+    this.setsLost = 0,
+    this.gamesWon = 0,
+    this.gamesLost = 0,
+    this.winPct = 0,
   });
 
   final int? participationKey;
@@ -158,23 +193,92 @@ final class PortalStandingRow {
   final int lost;
   final int points;
   final int gamesDiff;
+  final bool qualified;
+  final String? qualifiedVia;
+  final bool isTied;
+  final int setsWon;
+  final int setsLost;
+  final int gamesWon;
+  final int gamesLost;
+  final double winPct;
 
   factory PortalStandingRow.fromJson(Map<String, Object?> json, int fallbackPos) {
     final rawLabel = json['label'] ??
         json['participantLabel'] ??
         json['name'] ??
         'Participante';
+    final played = jsonInt(json['played'] ?? json['matchesPlayed']);
+    final won = jsonInt(json['won'] ?? json['wins'] ?? json['matchesWon']);
+    final parsedWinPct = json['winPct'] != null
+        ? jsonDouble(json['winPct'])
+        : (played > 0 ? (won / played) * 100 : 0.0);
+
     return PortalStandingRow(
       participationKey: jsonNullableInt(
         json['participationKey'] ?? json['partKey'],
       ),
       position: jsonInt(json['position'] ?? json['rank'], fallbackPos),
       label: jsonString(rawLabel, 'Participante'),
-      played: jsonInt(json['played'] ?? json['matchesPlayed']),
-      won: jsonInt(json['won'] ?? json['wins'] ?? json['matchesWon']),
+      played: played,
+      won: won,
       lost: jsonInt(json['lost'] ?? json['losses'] ?? json['matchesLost']),
       points: jsonInt(json['points'] ?? json['pts']),
       gamesDiff: jsonInt(json['gamesDiff'] ?? json['gameDiff']),
+      qualified: jsonBool(json['qualified']),
+      qualifiedVia: jsonNullableString(json['qualifiedVia']),
+      isTied: jsonBool(json['isTied']),
+      setsWon: jsonInt(json['setsWon']),
+      setsLost: jsonInt(json['setsLost']),
+      gamesWon: jsonInt(json['gamesWon']),
+      gamesLost: jsonInt(json['gamesLost']),
+      winPct: parsedWinPct,
+    );
+  }
+}
+
+final class PortalGroupStandings {
+  const PortalGroupStandings({
+    required this.groupStageKey,
+    required this.groupName,
+    required this.rows,
+  });
+
+  final int groupStageKey;
+  final String groupName;
+  final List<PortalStandingRow> rows;
+
+  factory PortalGroupStandings.fromJson(Map<String, Object?> json) {
+    final rowsList = jsonMapList(json['rows']);
+    return PortalGroupStandings(
+      groupStageKey: jsonInt(json['groupStageKey']),
+      groupName: jsonString(json['groupName'], 'Grupo'),
+      rows: rowsList
+          .asMap()
+          .entries
+          .map((e) => PortalStandingRow.fromJson(e.value, e.key + 1))
+          .toList(growable: false),
+    );
+  }
+}
+
+final class PortalStageStandings {
+  const PortalStageStandings({
+    required this.stageKey,
+    required this.stageName,
+    required this.groups,
+  });
+
+  final int stageKey;
+  final String stageName;
+  final List<PortalGroupStandings> groups;
+
+  factory PortalStageStandings.fromJson(Map<String, Object?> json) {
+    return PortalStageStandings(
+      stageKey: jsonInt(json['stageKey']),
+      stageName: jsonString(json['stageName'], 'Fase de grupos'),
+      groups: jsonMapList(json['groups'])
+          .map(PortalGroupStandings.fromJson)
+          .toList(growable: false),
     );
   }
 }
@@ -185,18 +289,21 @@ final class PortalStageSummary {
     required this.stageName,
     required this.format,
     required this.matches,
+    this.parentStageKey,
   });
 
   final int stageKey;
   final String stageName;
   final String format;
+  final int? parentStageKey;
   final List<PortalStageMatch> matches;
 
   factory PortalStageSummary.fromJson(Map<String, Object?> json) {
     return PortalStageSummary(
-      stageKey: jsonInt(json['tournamentStageKey']),
+      stageKey: jsonInt(json['tournamentStageKey'] ?? json['stageKey']),
       stageName: jsonString(json['stageName']),
       format: jsonString(json['format']),
+      parentStageKey: jsonNullableInt(json['parentStageKey']),
       matches: jsonMapList(json['matches'])
           .map(PortalStageMatch.fromJson)
           .toList(growable: false),
@@ -215,6 +322,14 @@ final class PortalStageMatch {
     this.stageName,
     this.scheduledAt,
     this.pitchName,
+    this.isBye = false,
+    this.slot1ParticipationKey,
+    this.slot2ParticipationKey,
+    this.winnerParticipationKey,
+    this.mySlot,
+    this.activeProposal,
+    this.actions,
+    this.sets = const <SetScoreInput>[],
   });
 
   final int matchKey;
@@ -226,20 +341,45 @@ final class PortalStageMatch {
   final String? stageName;
   final String? scheduledAt;
   final String? pitchName;
+  final bool isBye;
+  final int? slot1ParticipationKey;
+  final int? slot2ParticipationKey;
+  final int? winnerParticipationKey;
+  final int? mySlot;
+  final MatchProposalSummary? activeProposal;
+  final MatchProposalActions? actions;
+  final List<SetScoreInput> sets;
+
+  bool get hasBothSlots =>
+      slot1ParticipationKey != null && slot2ParticipationKey != null;
 
   factory PortalStageMatch.fromJson(Map<String, Object?> json) {
     final slots = jsonMapList(json['slots']);
-    String a = 'Por definir';
-    String b = 'Por definir';
-    if (slots.isNotEmpty) {
-      a = jsonString(slots[0]['label'] ?? slots[0]['participationLabel'], a);
+    Map<String, Object?>? slot1;
+    Map<String, Object?>? slot2;
+    for (final s in slots) {
+      final num = jsonInt(s['slotNumber']);
+      if (num == 1) slot1 = s;
+      if (num == 2) slot2 = s;
     }
-    if (slots.length > 1) {
-      b = jsonString(slots[1]['label'] ?? slots[1]['participationLabel'], b);
+    slot1 ??= slots.isNotEmpty ? slots[0] : null;
+    slot2 ??= slots.length > 1 ? slots[1] : null;
+
+    var a = 'Por definir';
+    var b = 'Por definir';
+    if (slot1 != null) {
+      a = jsonString(slot1['label'] ?? slot1['participationLabel'], a);
+    }
+    if (slot2 != null) {
+      b = jsonString(slot2['label'] ?? slot2['participationLabel'], b);
     } else if (json['opponentLabel'] is String) {
       a = 'Tú';
       b = jsonString(json['opponentLabel'], b);
     }
+
+    final rawSets = jsonMapList(json['sets']);
+    final parsedSets =
+        rawSets.map(SetScoreInput.fromJson).toList(growable: false);
 
     var score = jsonNullableString(json['scoreFormatted'] ?? json['scoreLabel']);
     if (score == null) {
@@ -247,16 +387,31 @@ final class PortalStageMatch {
       if (formatted.isNotEmpty) score = formatted;
     }
 
+    final activeProposalRaw = jsonMap(json['activeProposal']);
+    final actionsRaw = jsonMap(json['actions']);
+
     return PortalStageMatch(
       matchKey: jsonInt(json['matchKey']),
       roundNumber: jsonInt(json['roundNumber'], 1),
-      status: jsonString(json['status'], 'PENDIENTE'),
+      status: jsonString(json['status'], 'PENDING'),
       sideALabel: a,
       sideBLabel: b,
       scoreLabel: score,
       stageName: jsonNullableString(json['stageName']),
       scheduledAt: jsonNullableString(json['scheduledAt']),
       pitchName: jsonNullableString(json['pitchName']),
+      isBye: jsonBool(json['isBye']),
+      slot1ParticipationKey: jsonNullableInt(slot1?['participationKey']),
+      slot2ParticipationKey: jsonNullableInt(slot2?['participationKey']),
+      winnerParticipationKey: jsonNullableInt(json['winnerParticipationKey']),
+      mySlot: jsonNullableInt(json['mySlot']),
+      activeProposal: activeProposalRaw != null
+          ? MatchProposalSummary.fromJson(activeProposalRaw)
+          : null,
+      actions: actionsRaw != null
+          ? MatchProposalActions.fromJson(actionsRaw)
+          : null,
+      sets: parsedSets,
     );
   }
 }
@@ -269,6 +424,7 @@ final class PortalTournamentDetail {
     this.myParticipationKey,
     required this.participations,
     required this.stages,
+    this.standingsByStage = const <PortalStageStandings>[],
     required this.globalStandings,
     required this.myMatches,
     required this.rawJson,
@@ -279,6 +435,7 @@ final class PortalTournamentDetail {
   final int? myParticipationKey;
   final List<PortalParticipant> participations;
   final List<PortalStageSummary> stages;
+  final List<PortalStageStandings> standingsByStage;
   final List<PortalStandingRow> globalStandings;
   final List<PortalStageMatch> myMatches;
   final Map<String, Object?> rawJson;
@@ -310,6 +467,9 @@ final class PortalTournamentDetail {
           .toList(growable: false),
       stages: jsonMapList(graphRaw?['stages'])
           .map(PortalStageSummary.fromJson)
+          .toList(growable: false),
+      standingsByStage: jsonMapList(json['standingsByStage'])
+          .map(PortalStageStandings.fromJson)
           .toList(growable: false),
       globalStandings: standingsRows
           .asMap()

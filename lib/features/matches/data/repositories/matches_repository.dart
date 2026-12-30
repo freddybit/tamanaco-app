@@ -155,6 +155,21 @@ final class MatchesRepository {
         sets: sets,
       );
 
+  Future<void> updateProposal({
+    required int tourKey,
+    required int matchKey,
+    required String status,
+    int? winnerSlot,
+    List<SetScoreInput>? sets,
+  }) =>
+      _remoteService.updateProposal(
+        tourKey: tourKey,
+        matchKey: matchKey,
+        status: status,
+        winnerSlot: winnerSlot,
+        sets: sets,
+      );
+
   Future<void> clearCache() async {
     await _cacheStore.remove(_cacheKey);
     await _cacheStore.remove(_upcomingCacheKey);

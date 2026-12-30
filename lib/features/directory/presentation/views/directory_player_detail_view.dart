@@ -5,6 +5,7 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
+import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../profile/domain/models/player_profile.dart';
 import '../../domain/models/directory_player.dart';
@@ -80,7 +81,11 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
   @override
   Widget build(BuildContext context) {
     final player = _player;
+    final isDark = AppTheme.isDark(context);
+    final scheme = Theme.of(context).colorScheme;
     final secondaryPhotoUrl = resolveRemoteImageUrl(player?.photoTwoUrl);
+    final primaryPhotoUrl = player?.photoOneUrl;
+    final canZoomPrimary = resolveRemoteImageUrl(primaryPhotoUrl) != null;
 
     return Scaffold(
       appBar: TamanacoAppBar(
@@ -92,6 +97,7 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
       body: SafeArea(
         child: AsyncStateView(
           status: _status,
+          skeletonPreset: SkeletonPreset.profile,
           errorMessage: _errorMessage,
           onRetry: _load,
           child: ListView(
@@ -105,12 +111,9 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                     children: <Widget>[
                       Container(
                         height: 6,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: <Color>[
-                              AppTheme.brandPrimary,
-                              AppTheme.brandSecondary,
-                            ],
+                            colors: <Color>[scheme.primary, scheme.secondary],
                           ),
                         ),
                       ),
@@ -121,25 +124,37 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                PlayerAvatar(
-                                  name: player.fullName,
-                                  photoUrl: player.photoOneUrl,
-                                  radius: 36,
-                                  ringColor: AppTheme.brandPrimary,
+                                GestureDetector(
+                                  onTap: canZoomPrimary
+                                      ? () => showPhotoLightbox(
+                                            context,
+                                            imageUrl: primaryPhotoUrl!,
+                                            title: player.fullName,
+                                          )
+                                      : null,
+                                  child: PlayerAvatar(
+                                    name: player.fullName,
+                                    photoUrl: primaryPhotoUrl,
+                                    radius: 36,
+                                    ringColor: scheme.primary,
+                                    heroTag:
+                                        'player-avatar-${player.profileKey}',
+                                  ),
                                 ),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: <Widget>[
                                       Text(
                                         player.fullName,
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.w800,
-                                          color: AppTheme.brandNavy,
+                                          color: AppTheme.headingColor(context),
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -147,9 +162,9 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                                         player.age != null
                                             ? '${player.sex} · ${player.age} años'
                                             : player.sex,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13,
-                                          color: AppTheme.brandTextMuted,
+                                          color: AppTheme.textMuted(context),
                                         ),
                                       ),
                                     ],
@@ -157,15 +172,22 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                                 ),
                                 if (secondaryPhotoUrl != null) ...<Widget>[
                                   const SizedBox(width: 8),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.network(
-                                      secondaryPhotoUrl,
-                                      width: 52,
-                                      height: 52,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          const SizedBox.shrink(),
+                                  GestureDetector(
+                                    onTap: () => showPhotoLightbox(
+                                      context,
+                                      imageUrl: player.photoTwoUrl!,
+                                      title: player.fullName,
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Image.network(
+                                        secondaryPhotoUrl,
+                                        width: 52,
+                                        height: 52,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) =>
+                                            const SizedBox.shrink(),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -188,13 +210,18 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                                     (cat) => Chip(
                                       label: Text(cat.categoryName),
                                       visualDensity: VisualDensity.compact,
-                                      backgroundColor:
-                                          AppTheme.brandSecondarySoft,
-                                      side: const BorderSide(
-                                        color: AppTheme.brandSecondaryBorder,
+                                      backgroundColor: isDark
+                                          ? AppTheme.darkSecondarySoft
+                                          : AppTheme.brandSecondarySoft,
+                                      side: BorderSide(
+                                        color: isDark
+                                            ? AppTheme.darkSecondaryBorder
+                                            : AppTheme.brandSecondaryBorder,
                                       ),
-                                      labelStyle: const TextStyle(
-                                        color: AppTheme.brandSecondary,
+                                      labelStyle: TextStyle(
+                                        color: isDark
+                                            ? AppTheme.darkSecondary
+                                            : AppTheme.brandSecondary,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 12,
                                       ),
@@ -223,39 +250,44 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                         _StatCell(
                           label: 'Victorias',
                           value: '${_history!.summary.won}',
-                          color: AppTheme.brandSecondary,
+                          color: isDark
+                              ? AppTheme.darkSecondary
+                              : AppTheme.brandSecondary,
                         ),
                         _StatCell(
                           label: 'Derrotas',
                           value: '${_history!.summary.lost}',
-                          color: AppTheme.brandDanger,
+                          color: isDark
+                              ? AppTheme.darkDanger
+                              : AppTheme.brandDanger,
                         ),
                         _StatCell(
                           label: 'Racha',
                           value: '${_history!.summary.currentWinStreak}',
-                          color: AppTheme.brandPrimary,
+                          color: scheme.primary,
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Últimos partidos',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.brandTextMuted,
+                    color: AppTheme.textMuted(context),
                   ),
                 ),
                 const SizedBox(height: 8),
                 if (_history!.matches.isEmpty)
-                  const Card(
+                  Card(
                     child: Padding(
-                      padding: EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(20),
                       child: Center(
                         child: Text(
                           'Este jugador aún no tiene partidos registrados.',
+                          style: TextStyle(color: AppTheme.textMuted(context)),
                         ),
                       ),
                     ),
@@ -269,9 +301,9 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                               'vs ${match.opponentLabel.isNotEmpty ? match.opponentLabel : 'Por definir'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.brandNavy,
+                                color: AppTheme.headingColor(context),
                               ),
                             ),
                             subtitle: Text(
@@ -317,15 +349,15 @@ class _StatCell extends StatelessWidget {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
-              color: color ?? AppTheme.brandNavy,
+              color: color ?? AppTheme.headingColor(context),
             ).tabular,
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: AppTheme.brandTextMuted,
+              color: AppTheme.textMuted(context),
             ),
           ),
         ],

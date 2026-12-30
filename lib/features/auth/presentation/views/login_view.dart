@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/config/env.dart';
 import '../../../../core/network/connectivity_service.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/offline_guard.dart';
 import '../view_models/auth_view_model.dart';
 
@@ -44,6 +45,7 @@ class _LoginViewState extends State<LoginView> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final isDark = AppTheme.isDark(context);
     final isOnline = context.watch<ConnectivityService>().isOnline;
 
     return Scaffold(
@@ -76,19 +78,26 @@ class _LoginViewState extends State<LoginView> {
                           textAlign: TextAlign.center,
                           style: textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w700,
+                            color: AppTheme.headingColor(context),
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           'Portal del Jugador',
                           textAlign: TextAlign.center,
-                          style: textTheme.bodyMedium?.copyWith(color: Colors.black54),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppTheme.textMuted(context),
+                          ),
                         ),
                         const SizedBox(height: 24),
                         if (!Env.isApiConfigured)
                           _InlineAlert(
-                            color: const Color(0xFFFFF3E0),
-                            foreground: const Color(0xFF7A4100),
+                            color: isDark
+                                ? AppTheme.darkWarningSoft
+                                : const Color(0xFFFFF3E0),
+                            foreground: isDark
+                                ? AppTheme.darkWarning
+                                : const Color(0xFF7A4100),
                             icon: Icons.settings_outlined,
                             message:
                                 'API_BASE_URL no configurada. Ejecuta con --dart-define=API_BASE_URL=...',
