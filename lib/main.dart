@@ -15,6 +15,9 @@ import 'features/directory/presentation/view_models/directory_view_model.dart';
 import 'features/profile/data/repositories/profile_repository.dart';
 import 'features/profile/data/services/profile_remote_service.dart';
 import 'features/profile/presentation/view_models/profile_view_model.dart';
+import 'features/tournaments/data/repositories/tournaments_repository.dart';
+import 'features/tournaments/data/services/tournaments_remote_service.dart';
+import 'features/tournaments/presentation/view_models/tournaments_view_model.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,6 +55,13 @@ void main() {
   );
   final directoryViewModel = DirectoryViewModel(repository: directoryRepository);
 
+  final tournamentsRepository = TournamentsRepository(
+    remoteService: TournamentsRemoteService(dio: dioClient.dio),
+    cacheStore: cacheStore,
+  );
+  final tournamentsViewModel =
+      TournamentsViewModel(repository: tournamentsRepository);
+
   runApp(
     MultiProvider(
       providers: [
@@ -65,6 +75,9 @@ void main() {
         ChangeNotifierProvider<ProfileViewModel>.value(value: profileViewModel),
         ChangeNotifierProvider<DirectoryViewModel>.value(
           value: directoryViewModel,
+        ),
+        ChangeNotifierProvider<TournamentsViewModel>.value(
+          value: tournamentsViewModel,
         ),
       ],
       child: const TamanacoApp(),

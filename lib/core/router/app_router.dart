@@ -9,6 +9,8 @@ import '../../features/directory/presentation/views/directory_view.dart';
 import '../../features/finances/presentation/views/account_view.dart';
 import '../../features/matches/presentation/views/pending_results_view.dart';
 import '../../features/profile/presentation/views/profile_view.dart';
+import '../../features/tournaments/domain/models/portal_tournament.dart';
+import '../../features/tournaments/presentation/views/tournament_detail_view.dart';
 import '../../features/tournaments/presentation/views/tournaments_view.dart';
 import '../widgets/main_shell_view.dart';
 
@@ -68,6 +70,21 @@ GoRouter createAppRouter({
               GoRoute(
                 path: AppRoutes.tournaments,
                 builder: (context, state) => const TournamentsView(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: ':tourKey',
+                    builder: (context, state) {
+                      final tourKey =
+                          int.tryParse(state.pathParameters['tourKey'] ?? '') ?? 0;
+                      final extra = state.extra;
+                      return TournamentDetailView(
+                        tourKey: tourKey,
+                        initialSummary:
+                            extra is PortalTournamentSummary ? extra : null,
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
