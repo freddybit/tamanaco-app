@@ -9,6 +9,9 @@ import 'core/storage/secure_token_store.dart';
 import 'features/auth/data/repositories/auth_repository.dart';
 import 'features/auth/data/services/auth_remote_service.dart';
 import 'features/auth/presentation/view_models/auth_view_model.dart';
+import 'features/profile/data/repositories/profile_repository.dart';
+import 'features/profile/data/services/profile_remote_service.dart';
+import 'features/profile/presentation/view_models/profile_view_model.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,17 +21,27 @@ void main() {
   final connectivityService = ConnectivityService();
 
   late final AuthViewModel authViewModel;
+  late final ProfileViewModel profileViewModel;
+
   final dioClient = DioClient(
     tokenStore: tokenStore,
-    onUnauthorized: () => authViewModel.handleUnauthorized(),
+    onUnauthorized: () {
+      profileViewModel.clear();
+      authViewModel.handleUnauthorized();
+    },
   );
-  final authRemoteService = AuthRemoteService(dio: dioClient.dio);
   final authRepository = AuthRepository(
-    remoteService: authRemoteService,
+    remoteService: AuthRemoteService(dio: dioClient.dio),
     tokenStore: tokenStore,
     cacheStore: cacheStore,
   );
   authViewModel = AuthViewModel(repository: authRepository)..restoreSession();
+
+  final profileRepository = ProfileRepository(
+    remoteService: ProfileRemoteService(dio: dioClient.dio),
+    cacheStore: cacheStore,
+  );
+  profileViewModel = ProfileViewModel(repository: profileRepository);
 
   runApp(
     MultiProvider(
@@ -40,6 +53,7 @@ void main() {
           value: connectivityService,
         ),
         ChangeNotifierProvider<AuthViewModel>.value(value: authViewModel),
+        ChangeNotifierProvider<ProfileViewModel>.value(value: profileViewModel),
       ],
       child: const TamanacoApp(),
     ),
