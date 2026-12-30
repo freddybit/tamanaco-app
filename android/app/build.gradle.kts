@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.tamanaco.tamanaco_app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
