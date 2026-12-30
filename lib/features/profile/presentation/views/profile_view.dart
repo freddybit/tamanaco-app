@@ -16,6 +16,7 @@ import '../../../auth/presentation/view_models/auth_view_model.dart';
 import '../../../auth/presentation/views/account_security_sheets.dart';
 import '../../../finances/presentation/view_models/finances_view_model.dart';
 import '../../../matches/presentation/view_models/matches_view_model.dart';
+import '../../../notifications/presentation/view_models/notifications_view_model.dart';
 import '../../domain/models/player_profile.dart';
 import '../view_models/profile_view_model.dart';
 import 'profile_sheets.dart';
@@ -69,6 +70,7 @@ class _ProfileViewState extends State<ProfileView> {
     final profileVm = context.watch<ProfileViewModel?>();
     final financesVm = context.watch<FinancesViewModel?>();
     final matchesVm = context.watch<MatchesViewModel?>();
+    final notificationsVm = context.watch<NotificationsViewModel?>();
     final themeController = context.watch<ThemeController?>();
     final connectivity = context.watch<ConnectivityService?>();
     final isOnline = connectivity?.isOnline ?? true;
@@ -111,6 +113,7 @@ class _ProfileViewState extends State<ProfileView> {
                       authVm,
                       financesVm,
                       themeController,
+                      notificationsVm,
                     )
                   : AsyncStateView(
                       status: profileVm.status,
@@ -168,6 +171,14 @@ class _ProfileViewState extends State<ProfileView> {
                             ],
                             if (themeController != null) ...<Widget>[
                               _AppearanceCard(controller: themeController),
+                              const SizedBox(height: 16),
+                            ],
+                            if (notificationsVm != null) ...<Widget>[
+                              _NotificationsCard(
+                                notificationsVm: notificationsVm,
+                                onTap: () =>
+                                    context.push(AppRoutes.notifications),
+                              ),
                               const SizedBox(height: 16),
                             ],
                             Text(
@@ -268,6 +279,7 @@ class _ProfileViewState extends State<ProfileView> {
     AuthViewModel? authVm,
     FinancesViewModel? financesVm,
     ThemeController? themeController,
+    NotificationsViewModel? notificationsVm,
   ) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -287,6 +299,13 @@ class _ProfileViewState extends State<ProfileView> {
         if (themeController != null) ...<Widget>[
           const SizedBox(height: 16),
           _AppearanceCard(controller: themeController),
+        ],
+        if (notificationsVm != null) ...<Widget>[
+          const SizedBox(height: 16),
+          _NotificationsCard(
+            notificationsVm: notificationsVm,
+            onTap: () => context.push(AppRoutes.notifications),
+          ),
         ],
       ],
     );
@@ -1112,3 +1131,56 @@ class _CompactScoreboardRow extends StatelessWidget {
     );
   }
 }
+
+class _NotificationsCard extends StatelessWidget {
+  const _NotificationsCard({
+    required this.notificationsVm,
+    required this.onTap,
+  });
+
+  final NotificationsViewModel notificationsVm;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final prefs = notificationsVm.preferences;
+    final count = notificationsVm.scheduledRemindersCount;
+    final subtitle = !prefs.anyEnabled
+        ? 'Desactivadas'
+        : count == 0
+            ? 'Activas · Sin recordatorios próximos'
+            : count == 1
+                ? 'Activas · 1 recordatorio programado'
+                : 'Activas · $count recordatorios programados';
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: Icon(
+          prefs.anyEnabled
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_off_outlined,
+          color: prefs.anyEnabled ? scheme.primary : AppTheme.textMuted(context),
+        ),
+        title: Text(
+          'Notificaciones',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppTheme.headingColor(context),
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: AppTheme.textMuted(context),
+          ).tabular,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+

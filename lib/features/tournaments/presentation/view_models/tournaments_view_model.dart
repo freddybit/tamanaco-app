@@ -25,6 +25,7 @@ final class TournamentsViewModel extends ChangeNotifier {
 
   TournamentsTab get activeTab => _activeTab;
   ViewStatus get status => _status;
+  List<PortalTournamentSummary> get myTournaments => _myTournaments;
   List<PortalTournamentSummary> get currentList =>
       _activeTab == TournamentsTab.my ? _myTournaments : _exploreTournaments;
   bool get isFromCache => _isFromCache;

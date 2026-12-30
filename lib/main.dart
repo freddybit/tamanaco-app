@@ -7,6 +7,7 @@ import 'core/network/dio_client.dart';
 import 'core/storage/local_cache_store.dart';
 import 'core/storage/secure_token_store.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/widgets/async_state_view.dart';
 import 'features/auth/data/repositories/auth_repository.dart';
 import 'features/auth/data/services/auth_remote_service.dart';
 import 'features/auth/presentation/view_models/auth_view_model.dart';
@@ -19,6 +20,9 @@ import 'features/finances/presentation/view_models/finances_view_model.dart';
 import 'features/matches/data/repositories/matches_repository.dart';
 import 'features/matches/data/services/matches_remote_service.dart';
 import 'features/matches/presentation/view_models/matches_view_model.dart';
+import 'features/notifications/data/repositories/notifications_repository.dart';
+import 'features/notifications/data/services/local_notification_service.dart';
+import 'features/notifications/presentation/view_models/notifications_view_model.dart';
 import 'features/profile/data/repositories/profile_repository.dart';
 import 'features/profile/data/services/profile_remote_service.dart';
 import 'features/profile/presentation/view_models/profile_view_model.dart';
@@ -38,10 +42,12 @@ void main() {
   late final ProfileViewModel profileViewModel;
   late final MatchesViewModel matchesViewModel;
   late final FinancesViewModel financesViewModel;
+  late final NotificationsViewModel notificationsViewModel;
 
   final dioClient = DioClient(
     tokenStore: tokenStore,
     onUnauthorized: () {
+      notificationsViewModel.handleLogout();
       profileViewModel.clear();
       matchesViewModel.clear();
       financesViewModel.clear();
@@ -85,9 +91,39 @@ void main() {
       cacheStore: cacheStore,
     ),
   );
+  notificationsViewModel = NotificationsViewModel(
+    gateway: FlutterLocalNotificationGateway(),
+    repository: NotificationsRepository(),
+  );
+
+  // Sync local reminders and anti-spam delta alerts whenever data finishes loading.
+  matchesViewModel.addListener(() {
+    if (authViewModel.isAuthenticated &&
+        matchesViewModel.status != ViewStatus.loading &&
+        matchesViewModel.status != ViewStatus.error &&
+        !matchesViewModel.isMutating) {
+      notificationsViewModel.syncMatchesAndResults(
+        pendingResults: matchesViewModel.payload,
+        upcomingMatches: matchesViewModel.upcomingMatches,
+      );
+    }
+  });
+  tournamentsViewModel.addListener(() {
+    if (authViewModel.isAuthenticated &&
+        tournamentsViewModel.myTournaments.isNotEmpty) {
+      notificationsViewModel.syncMyTournaments(
+        tournamentsViewModel.myTournaments,
+      );
+    }
+  });
+  financesViewModel.addListener(() {
+    if (authViewModel.isAuthenticated && financesViewModel.account != null) {
+      notificationsViewModel.syncAccount(financesViewModel.account!);
+    }
+  });
 
   // Automatically refresh the live pending badge after login / session restore
-  // and clear user-scoped ViewModels on logout.
+  // and clear user-scoped ViewModels + scheduled notifications on logout.
   AuthStatus? lastAuthStatus;
   authViewModel.addListener(() {
     final current = authViewModel.status;
@@ -96,6 +132,7 @@ void main() {
       matchesViewModel.load();
     } else if (current == AuthStatus.unauthenticated &&
         lastAuthStatus == AuthStatus.authenticated) {
+      notificationsViewModel.handleLogout();
       profileViewModel.clear();
       matchesViewModel.clear();
       financesViewModel.clear();
@@ -125,6 +162,9 @@ void main() {
         ChangeNotifierProvider<MatchesViewModel>.value(value: matchesViewModel),
         ChangeNotifierProvider<FinancesViewModel>.value(
           value: financesViewModel,
+        ),
+        ChangeNotifierProvider<NotificationsViewModel>.value(
+          value: notificationsViewModel,
         ),
       ],
       child: const TamanacoApp(),

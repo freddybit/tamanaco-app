@@ -3,11 +3,62 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tamanaco_app/app.dart';
+import 'package:tamanaco_app/core/theme/app_theme.dart';
 import 'package:tamanaco_app/core/theme/theme_controller.dart';
 import 'package:tamanaco_app/core/widgets/async_state_view.dart';
 import 'package:tamanaco_app/core/widgets/cache_banner.dart';
 import 'package:tamanaco_app/core/widgets/offline_guard.dart';
 import 'package:tamanaco_app/core/widgets/shimmer_skeleton.dart';
+import 'package:tamanaco_app/features/notifications/data/repositories/notifications_repository.dart';
+import 'package:tamanaco_app/features/notifications/data/services/local_notification_service.dart';
+import 'package:tamanaco_app/features/notifications/domain/models/notification_models.dart';
+import 'package:tamanaco_app/features/notifications/presentation/view_models/notifications_view_model.dart';
+import 'package:tamanaco_app/features/notifications/presentation/views/notifications_settings_view.dart';
+
+final class _TestNotificationGateway implements NotificationGateway {
+  int sentCount = 0;
+
+  @override
+  Future<bool?> areNotificationsEnabled() async => true;
+
+  @override
+  Future<void> cancel(int id) async {}
+
+  @override
+  Future<void> cancelAll() async {}
+
+  @override
+  Future<String?> getLaunchPayload() async => null;
+
+  @override
+  Future<void> initialize({
+    required void Function(String? payload) onNotificationTap,
+  }) async {}
+
+  @override
+  Future<bool> requestPermissions() async => true;
+
+  @override
+  Future<void> scheduleAt({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledLocal,
+    required NotificationChannelSpec channel,
+    String? payload,
+  }) async {}
+
+  @override
+  Future<void> showNow({
+    required int id,
+    required String title,
+    required String body,
+    required NotificationChannelSpec channel,
+    String? payload,
+  }) async {
+    sentCount += 1;
+  }
+}
 
 void main() {
   testWidgets('renders 4-tab player shell in light mode without Cuenta tab',
@@ -140,5 +191,52 @@ void main() {
     expect(find.textContaining('Sin conexión'), findsOneWidget);
     expect(find.textContaining('09:05'), findsOneWidget);
     expect(find.textContaining('Necesitas conexión'), findsOneWidget);
+  });
+
+  testWidgets('NotificationsSettingsView toggles preferences and sends test',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    final gateway = _TestNotificationGateway();
+    final vm = NotificationsViewModel(
+      gateway: gateway,
+      repository: NotificationsRepository(prefs: prefs),
+    );
+    await vm.initialize(onNavigate: (_) {});
+
+    for (final theme in <ThemeData>[AppTheme.light(), AppTheme.dark()]) {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<NotificationsViewModel>.value(
+          value: vm,
+          child: MaterialApp(
+            theme: theme,
+            home: const NotificationsSettingsView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Notificaciones'), findsOneWidget);
+      expect(find.text('Recordatorios de partidos'), findsOneWidget);
+      expect(find.text('30 min'), findsOneWidget);
+      expect(find.text('1 h'), findsOneWidget);
+      expect(find.text('2 h'), findsOneWidget);
+    }
+
+    await tester.tap(find.text('30 min'));
+    await tester.pumpAndSettle();
+    expect(vm.preferences.matchReminderMinutesBefore, 30);
+
+    final testButton = find.text('Enviar notificación de prueba');
+    await tester.scrollUntilVisible(
+      testButton,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(testButton);
+    await tester.pumpAndSettle();
+    await tester.tap(testButton);
+    await tester.pumpAndSettle();
+    expect(gateway.sentCount, 1);
   });
 }

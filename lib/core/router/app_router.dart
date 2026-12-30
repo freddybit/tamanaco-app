@@ -10,6 +10,7 @@ import '../../features/directory/presentation/views/directory_view.dart';
 import '../../features/finances/presentation/views/account_view.dart';
 import '../../features/matches/presentation/view_models/matches_view_model.dart';
 import '../../features/matches/presentation/views/pending_results_view.dart';
+import '../../features/notifications/presentation/views/notifications_settings_view.dart';
 import '../../features/profile/presentation/views/profile_view.dart';
 import '../../features/tournaments/domain/models/portal_tournament.dart';
 import '../../features/tournaments/presentation/views/tournament_detail_view.dart';
@@ -27,6 +28,7 @@ final class AppRoutes {
   static const String directory = '/portal/players';
   static const String profile = '/portal/profile';
   static const String account = '/portal/profile/account';
+  static const String notifications = '/portal/profile/notifications';
 }
 
 GoRouter createAppRouter({
@@ -134,6 +136,11 @@ GoRouter createAppRouter({
                   GoRoute(
                     path: 'account',
                     builder: (context, state) => const AccountView(),
+                  ),
+                  GoRoute(
+                    path: 'notifications',
+                    builder: (context, state) =>
+                        const NotificationsSettingsView(),
                   ),
                 ],
               ),
