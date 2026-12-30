@@ -41,10 +41,13 @@ final class DirectoryViewModel extends ChangeNotifier {
       _isFromCache = result.isFromCache;
       _cachedAt = result.cachedAt;
       _status = _players.isEmpty ? ViewStatus.empty : ViewStatus.success;
-      notifyListeners();
     } on ApiException catch (e) {
       _errorMessage = e.message;
       _status = ViewStatus.error;
+    } catch (_) {
+      _errorMessage = 'No se pudo cargar el directorio de jugadores.';
+      _status = ViewStatus.error;
+    } finally {
       notifyListeners();
     }
   }

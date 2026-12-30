@@ -1,5 +1,9 @@
+import '../../domain/models/player_profile.dart';
+
 /// Strict self-service update DTO matching `UpdateMyPlayerProfileDto`.
-/// Never sends `playerKey`, `profileKey`, `ranking`, `roles`, or `isActive`.
+/// Note: backend expects `identityDocuments` (plural) on PATCH `/players/me`.
+/// Never sends `playerKey`, `profileKey`, `ranking`, `roles`, `emails`,
+/// `tennisCategoriesKeys`, or `isActive`.
 final class UpdateMyProfileRequestDto {
   const UpdateMyProfileRequestDto({
     required this.firstName,
@@ -8,6 +12,11 @@ final class UpdateMyProfileRequestDto {
     this.secondLastname,
     required this.sex,
     this.birthday,
+    this.placeKey,
+    this.includePlaceKey = false,
+    this.identityDocument,
+    this.phones,
+    this.clubsKeys,
   });
 
   final String firstName;
@@ -16,6 +25,11 @@ final class UpdateMyProfileRequestDto {
   final String? secondLastname;
   final String sex;
   final String? birthday;
+  final int? placeKey;
+  final bool includePlaceKey;
+  final PlayerIdentityDocument? identityDocument;
+  final List<PlayerPhone>? phones;
+  final List<int>? clubsKeys;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'firstName': firstName.trim(),
@@ -23,8 +37,14 @@ final class UpdateMyProfileRequestDto {
         'firstLastname': firstLastname.trim(),
         'secondLastname': _nullableTrim(secondLastname),
         'sex': sex.trim(),
-        if (birthday != null && birthday!.trim().isNotEmpty)
-          'birthday': birthday!.trim(),
+        'birthday': _nullableTrim(birthday),
+        if (includePlaceKey) 'place_placeKey': placeKey,
+        if (identityDocument != null &&
+            identityDocument!.docNumber.trim().isNotEmpty)
+          'identityDocuments': identityDocument!.toJson(),
+        if (phones != null)
+          'phones': phones!.map((p) => p.toJson()).toList(growable: false),
+        if (clubsKeys != null) 'clubsKeys': clubsKeys,
       };
 
   static String? _nullableTrim(String? value) {

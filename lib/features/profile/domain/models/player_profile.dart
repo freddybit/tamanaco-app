@@ -1,4 +1,6 @@
-/// Unified stats attached to `GET /players/me`.
+import '../../../../core/network/json_parsers.dart';
+
+/// Unified stats attached to `GET /players/me` and `GET /players/directory`.
 final class PlayerStats {
   const PlayerStats({
     required this.matchesPlayed,
@@ -15,13 +17,12 @@ final class PlayerStats {
   final int bestWinStreak;
 
   factory PlayerStats.fromJson(Map<String, Object?> json) {
-    int readInt(String key) => (json[key] as num?)?.toInt() ?? 0;
     return PlayerStats(
-      matchesPlayed: readInt('matchesPlayed'),
-      matchesWon: readInt('matchesWon'),
-      matchesLost: readInt('matchesLost'),
-      winStreak: readInt('winStreak'),
-      bestWinStreak: readInt('bestWinStreak'),
+      matchesPlayed: jsonInt(json['matchesPlayed']),
+      matchesWon: jsonInt(json['matchesWon']),
+      matchesLost: jsonInt(json['matchesLost']),
+      winStreak: jsonInt(json['currentWinStreak'] ?? json['winStreak']),
+      bestWinStreak: jsonInt(json['bestWinStreak']),
     );
   }
 
@@ -29,8 +30,148 @@ final class PlayerStats {
         'matchesPlayed': matchesPlayed,
         'matchesWon': matchesWon,
         'matchesLost': matchesLost,
-        'winStreak': winStreak,
+        'currentWinStreak': winStreak,
         'bestWinStreak': bestWinStreak,
+      };
+}
+
+final class PlayerIdentityDocument {
+  const PlayerIdentityDocument({
+    required this.type,
+    required this.docNumber,
+  });
+
+  final String type;
+  final String docNumber;
+
+  String get formatted => '$type-$docNumber';
+
+  factory PlayerIdentityDocument.fromJson(Map<String, Object?> json) {
+    return PlayerIdentityDocument(
+      type: jsonString(json['type'], 'V'),
+      docNumber: jsonString(json['docNumber']),
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'type': type.trim(),
+        'docNumber': docNumber.trim(),
+      };
+}
+
+final class PlayerPhone {
+  const PlayerPhone({
+    required this.areaCode,
+    required this.operatorCode,
+    required this.phoneNumber,
+  });
+
+  final String areaCode;
+  final String operatorCode;
+  final String phoneNumber;
+
+  String get formatted => '$areaCode $operatorCode-$phoneNumber';
+
+  factory PlayerPhone.fromJson(Map<String, Object?> json) {
+    return PlayerPhone(
+      areaCode: jsonString(json['areaCode'], '+58'),
+      operatorCode: jsonString(json['operatorCode']),
+      phoneNumber: jsonString(json['phoneNumber']),
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'areaCode': areaCode.trim(),
+        'operatorCode': operatorCode.trim(),
+        'phoneNumber': phoneNumber.trim(),
+      };
+}
+
+final class PlayerPlaceOption {
+  const PlayerPlaceOption({
+    required this.placeKey,
+    required this.name,
+    required this.type,
+    this.parentPlaceKey,
+  });
+
+  final int placeKey;
+  final String name;
+  final String type;
+  final int? parentPlaceKey;
+
+  String get displayLabel => type.isNotEmpty ? '$name ($type)' : name;
+
+  factory PlayerPlaceOption.fromJson(Map<String, Object?> json) {
+    return PlayerPlaceOption(
+      placeKey: jsonInt(json['placeKey']),
+      name: jsonString(json['name'] ?? json['placeName']),
+      type: jsonString(json['type']),
+      parentPlaceKey: jsonNullableInt(json['place_placeKey']),
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'placeKey': placeKey,
+        'name': name,
+        'type': type,
+        'place_placeKey': parentPlaceKey,
+      };
+}
+
+final class PlayerClubOption {
+  const PlayerClubOption({
+    required this.clubKey,
+    required this.clubName,
+  });
+
+  final int clubKey;
+  final String clubName;
+
+  factory PlayerClubOption.fromJson(Map<String, Object?> json) {
+    return PlayerClubOption(
+      clubKey: jsonInt(json['clubKey']),
+      clubName: jsonString(json['clubName']),
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'clubKey': clubKey,
+        'clubName': clubName,
+      };
+}
+
+final class PlayerCategoryBadge {
+  const PlayerCategoryBadge({
+    required this.catKey,
+    required this.categoryName,
+    required this.rankingPosition,
+  });
+
+  final int catKey;
+  final String categoryName;
+  final int rankingPosition;
+
+  factory PlayerCategoryBadge.fromJson(Map<String, Object?> json) {
+    final nested = jsonMap(json['tennisCategory']);
+    if (nested != null) {
+      return PlayerCategoryBadge(
+        catKey: jsonInt(nested['catKey']),
+        categoryName: jsonString(nested['categoryName']),
+        rankingPosition: jsonInt(json['rankingPosition']),
+      );
+    }
+    return PlayerCategoryBadge(
+      catKey: jsonInt(json['catKey']),
+      categoryName: jsonString(json['categoryName']),
+      rankingPosition: jsonInt(json['rankingPosition']),
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'catKey': catKey,
+        'categoryName': categoryName,
+        'rankingPosition': rankingPosition,
       };
 }
 
@@ -44,8 +185,16 @@ final class PlayerProfile {
     this.secondLastname,
     this.birthday,
     required this.sex,
+    this.photoOne,
+    this.photoTwo,
     this.photoOneUrl,
+    this.photoTwoUrl,
+    this.placeKey,
     this.placeName,
+    this.identityDocument,
+    this.phones = const <PlayerPhone>[],
+    this.clubs = const <PlayerClubOption>[],
+    this.categories = const <PlayerCategoryBadge>[],
     required this.isActive,
     this.stats,
   });
@@ -57,8 +206,16 @@ final class PlayerProfile {
   final String? secondLastname;
   final String? birthday;
   final String sex;
+  final String? photoOne;
+  final String? photoTwo;
   final String? photoOneUrl;
+  final String? photoTwoUrl;
+  final int? placeKey;
   final String? placeName;
+  final PlayerIdentityDocument? identityDocument;
+  final List<PlayerPhone> phones;
+  final List<PlayerClubOption> clubs;
+  final List<PlayerCategoryBadge> categories;
   final bool isActive;
   final PlayerStats? stats;
 
@@ -67,31 +224,94 @@ final class PlayerProfile {
         secondName,
         firstLastname,
         secondLastname,
-      ].whereType<String>().map((s) => s.trim()).where((s) => s.isNotEmpty).join(' ');
+      ]
+          .whereType<String>()
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .join(' ');
+
+  String? get formattedBirthday {
+    final raw = birthday;
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw.length >= 10 ? raw.substring(0, 10) : raw;
+  }
 
   factory PlayerProfile.fromJson(Map<String, Object?> json) {
-    final statsRaw = json['stats'];
-    final placeRaw = json['place'];
+    final statsRaw = jsonMap(json['stats']);
+    final placeRaw = jsonMap(json['place']);
+    final idDocRaw = jsonMap(json['identityDocument'] ?? json['identityDocuments']);
+
     String? placeName;
-    if (placeRaw is Map<String, Object?>) {
-      final name = placeRaw['name'] ?? placeRaw['placeName'];
-      if (name is String && name.trim().isNotEmpty) {
-        placeName = name.trim();
+    if (placeRaw != null) {
+      final parts = <String>[];
+      Map<String, Object?>? cursor = placeRaw;
+      var guard = 0;
+      while (cursor != null && guard < 3) {
+        final name = jsonNullableString(cursor['name'] ?? cursor['placeName']);
+        if (name != null) parts.add(name);
+        cursor = jsonMap(cursor['place']);
+        guard++;
+      }
+      if (parts.isNotEmpty) {
+        placeName = parts.join(', ');
       }
     }
 
+    final clubEntries = <PlayerClubOption>[];
+    for (final item in jsonMapList(json['playerClubs'])) {
+      final clubMap = jsonMap(item['club']) ?? item;
+      final club = PlayerClubOption.fromJson(clubMap);
+      if (club.clubKey > 0) {
+        clubEntries.add(club);
+      }
+    }
+    if (clubEntries.isEmpty) {
+      for (final item in jsonMapList(json['clubs'])) {
+        final club = PlayerClubOption.fromJson(item);
+        if (club.clubKey > 0) clubEntries.add(club);
+      }
+    }
+
+    final catRawList = jsonMapList(json['playerTennisCategories']).isNotEmpty
+        ? jsonMapList(json['playerTennisCategories'])
+        : jsonMapList(json['categories']);
+
+    final rawBirthday = jsonNullableString(json['birthday']);
+    final normalizedBirthday =
+        rawBirthday != null && rawBirthday.length >= 10
+            ? rawBirthday.substring(0, 10)
+            : rawBirthday;
+
     return PlayerProfile(
-      profileKey: (json['profileKey'] as num?)?.toInt() ?? 0,
-      firstName: (json['firstName'] as String?) ?? '',
-      secondName: json['secondName'] as String?,
-      firstLastname: (json['firstLastname'] as String?) ?? '',
-      secondLastname: json['secondLastname'] as String?,
-      birthday: json['birthday']?.toString(),
-      sex: (json['sex'] as String?) ?? '',
-      photoOneUrl: json['photoOneUrl'] as String?,
+      profileKey: jsonInt(json['profileKey']),
+      firstName: jsonString(json['firstName']),
+      secondName: jsonNullableString(json['secondName']),
+      firstLastname: jsonString(json['firstLastname']),
+      secondLastname: jsonNullableString(json['secondLastname']),
+      birthday: normalizedBirthday,
+      sex: jsonString(json['sex']),
+      photoOne: jsonNullableString(json['photoOne']),
+      photoTwo: jsonNullableString(json['photoTwo']),
+      photoOneUrl: jsonNullableString(json['photoOneUrl']) ??
+          jsonNullableString(json['photoOne']),
+      photoTwoUrl: jsonNullableString(json['photoTwoUrl']) ??
+          jsonNullableString(json['photoTwo']),
+      placeKey: jsonNullableInt(json['place_placeKey'] ?? placeRaw?['placeKey']),
       placeName: placeName,
-      isActive: (json['isActive'] as bool?) ?? true,
-      stats: statsRaw is Map<String, Object?> ? PlayerStats.fromJson(statsRaw) : null,
+      identityDocument: idDocRaw != null &&
+              jsonNullableString(idDocRaw['docNumber']) != null
+          ? PlayerIdentityDocument.fromJson(idDocRaw)
+          : null,
+      phones: jsonMapList(json['phones'])
+          .map(PlayerPhone.fromJson)
+          .toList(growable: false),
+      clubs: clubEntries,
+      categories: catRawList
+          .map(PlayerCategoryBadge.fromJson)
+          .where((c) => c.categoryName.isNotEmpty)
+          .toList(growable: false),
+      isActive: jsonBool(json['isActive'], true),
+      stats: statsRaw != null ? PlayerStats.fromJson(statsRaw) : null,
     );
   }
 
@@ -103,8 +323,21 @@ final class PlayerProfile {
         'secondLastname': secondLastname,
         'birthday': birthday,
         'sex': sex,
+        'photoOne': photoOne,
+        'photoTwo': photoTwo,
         'photoOneUrl': photoOneUrl,
-        if (placeName != null) 'place': <String, Object?>{'name': placeName},
+        'photoTwoUrl': photoTwoUrl,
+        'place_placeKey': placeKey,
+        if (placeName != null)
+          'place': <String, Object?>{
+            'placeKey': placeKey,
+            'name': placeName,
+          },
+        if (identityDocument != null)
+          'identityDocument': identityDocument!.toJson(),
+        'phones': phones.map((p) => p.toJson()).toList(growable: false),
+        'clubs': clubs.map((c) => c.toJson()).toList(growable: false),
+        'categories': categories.map((c) => c.toJson()).toList(growable: false),
         'isActive': isActive,
         'stats': stats?.toJson(),
       };
@@ -123,9 +356,9 @@ final class PlayerMatchHistoryPerson {
 
   factory PlayerMatchHistoryPerson.fromJson(Map<String, Object?> json) {
     return PlayerMatchHistoryPerson(
-      profileKey: (json['profileKey'] as num?)?.toInt() ?? 0,
-      fullName: (json['fullName'] as String?) ?? '',
-      isActive: (json['isActive'] as bool?) ?? true,
+      profileKey: jsonInt(json['profileKey']),
+      fullName: jsonString(json['fullName']),
+      isActive: jsonBool(json['isActive'], true),
     );
   }
 
@@ -182,37 +415,33 @@ final class PlayerMatchHistoryItem {
   final int gamesAgainst;
 
   factory PlayerMatchHistoryItem.fromJson(Map<String, Object?> json) {
-    final partnerRaw = json['partner'];
-    final opponentsRaw = json['opponents'];
+    final partnerRaw = jsonMap(json['partner']);
 
     return PlayerMatchHistoryItem(
-      matchKey: (json['matchKey'] as num?)?.toInt() ?? 0,
-      tourKey: (json['tourKey'] as num?)?.toInt() ?? 0,
-      tourName: (json['tourName'] as String?) ?? '',
-      modality: (json['modality'] as String?) ?? '',
-      stageKey: (json['stageKey'] as num?)?.toInt() ?? 0,
-      stageName: (json['stageName'] as String?) ?? '',
-      status: (json['status'] as String?) ?? '',
-      outcome: (json['outcome'] as String?) ?? 'PENDING',
-      isBye: (json['isBye'] as bool?) ?? false,
-      isWalkover: (json['isWalkover'] as bool?) ?? false,
-      isRetired: (json['isRetired'] as bool?) ?? false,
-      matchDate: json['matchDate'] as String?,
-      partner: partnerRaw is Map<String, Object?>
+      matchKey: jsonInt(json['matchKey']),
+      tourKey: jsonInt(json['tourKey']),
+      tourName: jsonString(json['tourName']),
+      modality: jsonString(json['modality']),
+      stageKey: jsonInt(json['stageKey']),
+      stageName: jsonString(json['stageName']),
+      status: jsonString(json['status']),
+      outcome: jsonString(json['outcome'], 'PENDING'),
+      isBye: jsonBool(json['isBye']),
+      isWalkover: jsonBool(json['isWalkover']),
+      isRetired: jsonBool(json['isRetired']),
+      matchDate: jsonNullableString(json['matchDate']),
+      partner: partnerRaw != null
           ? PlayerMatchHistoryPerson.fromJson(partnerRaw)
           : null,
-      opponents: opponentsRaw is List<Object?>
-          ? opponentsRaw
-              .whereType<Map<String, Object?>>()
-              .map(PlayerMatchHistoryPerson.fromJson)
-              .toList(growable: false)
-          : const <PlayerMatchHistoryPerson>[],
-      opponentLabel: (json['opponentLabel'] as String?) ?? '',
-      scoreFormatted: (json['scoreFormatted'] as String?) ?? '',
-      setsFor: (json['setsFor'] as num?)?.toInt() ?? 0,
-      setsAgainst: (json['setsAgainst'] as num?)?.toInt() ?? 0,
-      gamesFor: (json['gamesFor'] as num?)?.toInt() ?? 0,
-      gamesAgainst: (json['gamesAgainst'] as num?)?.toInt() ?? 0,
+      opponents: jsonMapList(json['opponents'])
+          .map(PlayerMatchHistoryPerson.fromJson)
+          .toList(growable: false),
+      opponentLabel: jsonString(json['opponentLabel']),
+      scoreFormatted: jsonString(json['scoreFormatted']),
+      setsFor: jsonInt(json['setsFor']),
+      setsAgainst: jsonInt(json['setsAgainst']),
+      gamesFor: jsonInt(json['gamesFor']),
+      gamesAgainst: jsonInt(json['gamesAgainst']),
     );
   }
 
@@ -262,16 +491,15 @@ final class PlayerMatchHistorySummary {
   final int bestWinStreak;
 
   factory PlayerMatchHistorySummary.fromJson(Map<String, Object?> json) {
-    int readInt(String key) => (json[key] as num?)?.toInt() ?? 0;
     return PlayerMatchHistorySummary(
-      total: readInt('total'),
-      played: readInt('played'),
-      won: readInt('won'),
-      lost: readInt('lost'),
-      pending: readInt('pending'),
-      byes: readInt('byes'),
-      currentWinStreak: readInt('currentWinStreak'),
-      bestWinStreak: readInt('bestWinStreak'),
+      total: jsonInt(json['total']),
+      played: jsonInt(json['played']),
+      won: jsonInt(json['won']),
+      lost: jsonInt(json['lost']),
+      pending: jsonInt(json['pending']),
+      byes: jsonInt(json['byes']),
+      currentWinStreak: jsonInt(json['currentWinStreak']),
+      bestWinStreak: jsonInt(json['bestWinStreak']),
     );
   }
 
@@ -299,11 +527,10 @@ final class PlayerMatchHistory {
   final List<PlayerMatchHistoryItem> matches;
 
   factory PlayerMatchHistory.fromJson(Map<String, Object?> json) {
-    final summaryRaw = json['summary'];
-    final matchesRaw = json['matches'];
+    final summaryRaw = jsonMap(json['summary']);
     return PlayerMatchHistory(
-      profileKey: (json['profileKey'] as num?)?.toInt() ?? 0,
-      summary: summaryRaw is Map<String, Object?>
+      profileKey: jsonInt(json['profileKey']),
+      summary: summaryRaw != null
           ? PlayerMatchHistorySummary.fromJson(summaryRaw)
           : const PlayerMatchHistorySummary(
               total: 0,
@@ -315,12 +542,9 @@ final class PlayerMatchHistory {
               currentWinStreak: 0,
               bestWinStreak: 0,
             ),
-      matches: matchesRaw is List<Object?>
-          ? matchesRaw
-              .whereType<Map<String, Object?>>()
-              .map(PlayerMatchHistoryItem.fromJson)
-              .toList(growable: false)
-          : const <PlayerMatchHistoryItem>[],
+      matches: jsonMapList(json['matches'])
+          .map(PlayerMatchHistoryItem.fromJson)
+          .toList(growable: false),
     );
   }
 

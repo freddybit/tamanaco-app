@@ -4,7 +4,7 @@ import 'app_theme.dart';
 
 /// Dynamic palette parsed from a tournament's API colors (`primaryColor`,
 /// `secondaryColor`, `tertiaryColor`) while guaranteeing readable foreground
-/// contrast.
+/// contrast. Defaults to Tamanaco Blue (primary) and Green (secondary).
 final class TournamentTheme {
   const TournamentTheme({
     required this.primary,
@@ -28,7 +28,7 @@ final class TournamentTheme {
     return TournamentTheme(
       primary: _parseHex(primaryColor) ?? AppTheme.brandPrimary,
       secondary: _parseHex(secondaryColor) ?? AppTheme.brandSecondary,
-      tertiary: _parseHex(tertiaryColor) ?? AppTheme.brandPrimary,
+      tertiary: _parseHex(tertiaryColor) ?? AppTheme.brandNavy,
     );
   }
 
@@ -45,7 +45,7 @@ final class TournamentTheme {
   }
 
   static Color _contrastText(Color background) {
-    return background.computeLuminance() > 0.5 ? Colors.black87 : Colors.white;
+    return background.computeLuminance() > 0.5 ? AppTheme.brandTextMain : Colors.white;
   }
 
   static Color? _parseHex(String? raw) {

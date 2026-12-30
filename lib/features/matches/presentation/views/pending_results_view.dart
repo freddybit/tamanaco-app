@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tournament_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
 import '../../../../core/widgets/offline_guard.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
+import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
 import '../../domain/models/pending_results.dart';
 import '../view_models/matches_view_model.dart';
@@ -44,16 +48,22 @@ class _PendingResultsViewState extends State<PendingResultsView> {
 
     if (vm == null) {
       return const StagePlaceholderView(
-        title: 'Resultados pendientes',
+        title: 'Partidos',
         subtitle:
-            'Autorregistro, doble confirmación, disputas y flyers 9:16 propios.',
-        icon: Icons.check_circle_outline,
+            'Partidos por jugar, resultados pendientes, disputas y flyers 9:16 propios.',
+        icon: Icons.sports_tennis_outlined,
       );
     }
 
+    final isToPlayTab = vm.activeTab == MatchesTab.toPlay;
+    final resultsCount = vm.payload.awaitingMyConfirmation.length +
+        vm.payload.submittedByMe.length +
+        vm.payload.disputed.length;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Resultados pendientes'),
+      appBar: TamanacoAppBar(
+        title: 'Partidos',
+        subtitle: 'Por jugar y resultados pendientes',
         actions: <Widget>[
           if (isOnline)
             IconButton(
@@ -72,90 +82,142 @@ class _PendingResultsViewState extends State<PendingResultsView> {
               cachedAt: vm.cachedAt,
               onRefresh: isOnline ? vm.load : null,
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<MatchesTab>(
+                  segments: <ButtonSegment<MatchesTab>>[
+                    ButtonSegment<MatchesTab>(
+                      value: MatchesTab.toPlay,
+                      label: Text('Por jugar (${vm.toPlayCount})'),
+                      icon: const Icon(Icons.sports_tennis_outlined),
+                    ),
+                    ButtonSegment<MatchesTab>(
+                      value: MatchesTab.results,
+                      label: Text('Resultados ($resultsCount)'),
+                      icon: const Icon(Icons.check_circle_outline),
+                    ),
+                  ],
+                  selected: <MatchesTab>{vm.activeTab},
+                  onSelectionChanged: (selected) {
+                    vm.selectTab(selected.first);
+                  },
+                ),
+              ),
+            ),
             if (vm.actionError != null)
               Container(
                 width: double.infinity,
-                color: Theme.of(context).colorScheme.errorContainer,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                color: AppTheme.brandDangerSoft,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text(
                   vm.actionError!,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onErrorContainer,
-                  ),
+                  style: const TextStyle(color: AppTheme.brandDanger),
                 ),
               ),
             Expanded(
               child: AsyncStateView(
                 status: vm.status,
                 errorMessage: vm.errorMessage,
-                emptyTitle: 'Todo al día',
-                emptySubtitle:
-                    'No tienes resultados pendientes por confirmar ni en disputa.',
-                emptyIcon: Icons.check_circle_outline,
+                emptyTitle: isToPlayTab
+                    ? 'Sin partidos por jugar'
+                    : 'Todo al día',
+                emptySubtitle: isToPlayTab
+                    ? 'Cuando te asignen próximos partidos en un torneo aparecerán aquí.'
+                    : 'No tienes resultados pendientes por confirmar ni en disputa.',
+                emptyIcon: isToPlayTab
+                    ? Icons.sports_tennis_outlined
+                    : Icons.check_circle_outline,
                 onRetry: vm.load,
                 child: RefreshIndicator(
                   onRefresh: vm.load,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: <Widget>[
-                      if (vm.payload.awaitingMyConfirmation.isNotEmpty) ...<Widget>[
-                        _SectionHeader(
-                          title: 'Por confirmar',
-                          count: vm.payload.awaitingMyConfirmation.length,
-                        ),
-                        ...vm.payload.awaitingMyConfirmation.map(
-                          (item) => _ProposalCard(
-                            item: item,
-                            isOnline: isOnline,
-                            isBusy: vm.isMutating,
-                            canRespond: true,
-                            canDelete: false,
-                            onConfirm: () => _confirm(context, vm, item),
-                            onDispute: () => _dispute(context, vm, item),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (vm.payload.submittedByMe.isNotEmpty) ...<Widget>[
-                        _SectionHeader(
-                          title: 'Enviados por mí',
-                          count: vm.payload.submittedByMe.length,
-                        ),
-                        ...vm.payload.submittedByMe.map(
-                          (item) => _ProposalCard(
-                            item: item,
-                            isOnline: isOnline,
-                            isBusy: vm.isMutating,
-                            canRespond: false,
-                            canDelete: true,
-                            onDelete: () => _delete(context, vm, item),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (vm.payload.disputed.isNotEmpty) ...<Widget>[
-                        _SectionHeader(
-                          title: 'En disputa',
-                          count: vm.payload.disputed.length,
-                        ),
-                        ...vm.payload.disputed.map(
-                          (item) => _ProposalCard(
-                            item: item,
-                            isOnline: isOnline,
-                            isBusy: vm.isMutating,
-                            canRespond: false,
-                            canDelete: false,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                  child: isToPlayTab
+                      ? _buildUpcomingList(context, vm)
+                      : _buildResultsList(context, vm, isOnline),
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildUpcomingList(BuildContext context, MatchesViewModel vm) {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      itemCount: vm.upcomingMatches.length,
+      itemBuilder: (context, index) {
+        final item = vm.upcomingMatches[index];
+        return _UpcomingMatchCard(
+          item: item,
+          onTap: () => context.push('/portal/tournaments/${item.tourKey}'),
+        );
+      },
+    );
+  }
+
+  Widget _buildResultsList(
+    BuildContext context,
+    MatchesViewModel vm,
+    bool isOnline,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: <Widget>[
+        if (vm.payload.awaitingMyConfirmation.isNotEmpty) ...<Widget>[
+          _SectionHeader(
+            title: 'Por confirmar',
+            count: vm.payload.awaitingMyConfirmation.length,
+          ),
+          ...vm.payload.awaitingMyConfirmation.map(
+            (item) => _ProposalCard(
+              item: item,
+              isOnline: isOnline,
+              isBusy: vm.isMutating,
+              canRespond: true,
+              canDelete: false,
+              onConfirm: () => _confirm(context, vm, item),
+              onDispute: () => _dispute(context, vm, item),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (vm.payload.submittedByMe.isNotEmpty) ...<Widget>[
+          _SectionHeader(
+            title: 'Enviados por mí',
+            count: vm.payload.submittedByMe.length,
+          ),
+          ...vm.payload.submittedByMe.map(
+            (item) => _ProposalCard(
+              item: item,
+              isOnline: isOnline,
+              isBusy: vm.isMutating,
+              canRespond: false,
+              canDelete: true,
+              onDelete: () => _delete(context, vm, item),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (vm.payload.disputed.isNotEmpty) ...<Widget>[
+          _SectionHeader(
+            title: 'En disputa',
+            count: vm.payload.disputed.length,
+          ),
+          ...vm.payload.disputed.map(
+            (item) => _ProposalCard(
+              item: item,
+              isOnline: isOnline,
+              isBusy: vm.isMutating,
+              canRespond: false,
+              canDelete: false,
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -203,7 +265,6 @@ class _PendingResultsViewState extends State<PendingResultsView> {
           maxLength: 500,
           decoration: const InputDecoration(
             hintText: 'Explica el motivo de la discrepancia...',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: <Widget>[
@@ -235,6 +296,176 @@ class _PendingResultsViewState extends State<PendingResultsView> {
   }
 }
 
+class _UpcomingMatchCard extends StatelessWidget {
+  const _UpcomingMatchCard({required this.item, required this.onTap});
+
+  final UpcomingMatchItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = TournamentTheme.fromHex(
+      primaryColor: item.primaryColor,
+      secondaryColor: item.secondaryColor,
+    );
+    final isInProgress = item.status == 'IN_PROGRESS';
+    final statusLabel = isInProgress ? 'En juego' : 'Por jugar';
+    final statusBg =
+        isInProgress ? AppTheme.brandSecondarySoft : AppTheme.brandPrimarySoft;
+    final statusFg =
+        isInProgress ? AppTheme.brandSecondary : AppTheme.brandPrimary;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Container(width: 6, color: palette.primary),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        TournamentLogoImage(
+                          logoUrl: item.logoUrl,
+                          size: 32,
+                          borderRadius: 8,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                item.tourName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.brandNavy,
+                                ),
+                              ),
+                              Text(
+                                '${item.stageName} · Ronda ${item.roundNumber}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppTheme.brandTextMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: statusBg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            statusLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: statusFg,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '${item.slot1Label} vs ${item.slot2Label}',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.brandTextMain,
+                      ),
+                    ),
+                    if (item.scheduledAt != null ||
+                        item.pitchName != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: <Widget>[
+                          if (item.scheduledAt != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.schedule_outlined,
+                                  size: 14,
+                                  color: AppTheme.brandTextMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _formatSchedule(item.scheduledAt!),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.brandTextMuted,
+                                  ).tabular,
+                                ),
+                              ],
+                            ),
+                          if (item.pitchName != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.sports_tennis_outlined,
+                                  size: 14,
+                                  color: AppTheme.brandTextMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  item.pitchName!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.brandTextMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Icon(Icons.chevron_right, color: AppTheme.brandTextMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _formatSchedule(String raw) {
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return raw;
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$d/$m/${dt.year} · $hh:$mm';
+  }
+}
+
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title, required this.count});
 
@@ -247,9 +478,11 @@ class _SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         '$title ($count)',
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Colors.black54,
-            ),
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.brandTextMuted,
+        ),
       ),
     );
   }
@@ -279,7 +512,8 @@ class _ProposalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final score = item.proposal.scoreFormatted ?? item.proposal.proposedStatus ?? '';
+    final score =
+        item.proposal.scoreFormatted ?? item.proposal.proposedStatus ?? '';
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -292,28 +526,29 @@ class _ProposalCard extends StatelessWidget {
               '${item.tourName} · ${item.stageName} · R${item.roundNumber}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodySmall
-                  ?.copyWith(color: Colors.black54),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.brandTextMuted,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               '${item.slot1Label} vs ${item.slot2Label}',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.brandNavy,
+              ),
             ),
             if (score.isNotEmpty) ...<Widget>[
               const SizedBox(height: 6),
               Text(
                 score,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700)
-                    .tabular,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.brandPrimary,
+                ).tabular,
               ),
             ],
             if (item.proposal.disputeReason != null &&
@@ -321,9 +556,7 @@ class _ProposalCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 'Disputa: ${item.proposal.disputeReason}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                    ),
+                style: TextStyle(fontSize: 12.5, color: scheme.error),
               ),
             ],
             const SizedBox(height: 12),
@@ -344,6 +577,7 @@ class _ProposalCard extends StatelessWidget {
                         onPressed: isBusy ? null : onDispute,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: scheme.error,
+                          side: BorderSide(color: scheme.error),
                         ),
                         child: const Text('Disputar'),
                       ),

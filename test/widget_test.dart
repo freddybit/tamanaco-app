@@ -6,19 +6,20 @@ import 'package:tamanaco_app/core/widgets/cache_banner.dart';
 import 'package:tamanaco_app/core/widgets/offline_guard.dart';
 
 void main() {
-  testWidgets('renders 5-tab player shell and switches tabs cleanly', (tester) async {
+  testWidgets('renders 4-tab player shell without standalone Cuenta tab', (tester) async {
     await tester.pumpWidget(const TamanacoApp());
     await tester.pumpAndSettle();
 
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(find.text('Torneos'), findsWidgets);
-    expect(find.text('Pendientes'), findsOneWidget);
+    expect(find.text('Partidos'), findsOneWidget);
     expect(find.text('Directorio'), findsOneWidget);
-    expect(find.text('Cuenta'), findsOneWidget);
     expect(find.text('Perfil'), findsOneWidget);
+    expect(find.text('Cuenta'), findsNothing);
 
-    await tester.tap(find.text('Cuenta'));
+    await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
-    expect(find.text('Mi Estado de Cuenta'), findsWidgets);
+    expect(find.text('Mi Perfil'), findsWidgets);
   });
 
   testWidgets('AsyncStateView shows error message and triggers retry', (tester) async {

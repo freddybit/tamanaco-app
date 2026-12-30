@@ -35,6 +35,7 @@ final class _FakeMatchesRemoteService extends MatchesRemoteService {
   _FakeMatchesRemoteService() : super(dio: Dio());
 
   PendingResultsPayload nextPayload = const PendingResultsPayload.empty();
+  List<Map<String, Object?>> nextMyTournaments = const <Map<String, Object?>>[];
   ApiException? nextError;
   bool confirmed = false;
   String? disputedReason;
@@ -43,6 +44,12 @@ final class _FakeMatchesRemoteService extends MatchesRemoteService {
   Future<PendingResultsPayload> getPendingResults() async {
     if (nextError != null) throw nextError!;
     return nextPayload;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> getMyTournamentsRaw() async {
+    if (nextError != null) throw nextError!;
+    return nextMyTournaments;
   }
 
   @override
@@ -100,20 +107,125 @@ void main() {
     viewModel = MatchesViewModel(repository: repository);
   });
 
-  test('load populates actionable count and caches payload', () async {
+  test('MatchProposalSummary formats proposedSets and SetScoreInput matches backend DTO', () {
+    final proposal = MatchProposalSummary.fromJson(<String, Object?>{
+      'proposalKey': 12,
+      'status': 'PENDING',
+      'proposerSlot': 1,
+      'proposedStatus': 'COMPLETED',
+      'proposedWinnerSlot': 1,
+      'proposedSets': <Object?>[
+        <String, Object?>{
+          'setNumber': 1,
+          'gamesPlayerOne': 7,
+          'gamesPlayerTwo': 6,
+          'tieBreak': true,
+          'tiePlayerOne': 7,
+          'tiePlayerTwo': 5,
+        },
+        <String, Object?>{
+          'setNumber': 2,
+          'gamesPlayerOne': 6,
+          'gamesPlayerTwo': 3,
+        },
+      ],
+    });
+    expect(proposal.scoreFormatted, '7-6(5), 6-3');
+    expect(proposal.winnerSlot, 1);
+
+    const setInput = SetScoreInput(
+      setNumber: 1,
+      gamesPlayerOne: 6,
+      gamesPlayerTwo: 4,
+    );
+    expect(setInput.toJson(), <String, Object?>{
+      'setNumber': 1,
+      'gamesPlayerOne': 6,
+      'gamesPlayerTwo': 4,
+    });
+  });
+
+  test('load extracts pending-to-play matches excluding active proposals and BYEs', () async {
     remote.nextPayload = const PendingResultsPayload(
       awaitingMyConfirmation: <PendingResultItem>[_sampleItem],
       submittedByMe: <PendingResultItem>[],
       disputed: <PendingResultItem>[],
       totalActionable: 1,
     );
+    remote.nextMyTournaments = <Map<String, Object?>>[
+      <String, Object?>{
+        'tourKey': 10,
+        'tourName': 'Open Tamanaco',
+        'modality': 'SINGLES',
+        'primaryColor': '#1C47C6',
+        'secondaryColor': '#15803D',
+        'myParticipationKey': 7,
+        'stages': <Object?>[
+          <String, Object?>{
+            'stageName': 'Grupo A',
+            'matches': <Object?>[
+              // Match 99 has active proposal -> excluded from "Por jugar"
+              <String, Object?>{
+                'matchKey': 99,
+                'roundNumber': 2,
+                'status': 'PENDING',
+                'isBye': false,
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 8, 'label': 'Rival'},
+                  <String, Object?>{'slotNumber': 2, 'participationKey': 7, 'label': 'Yo'},
+                ],
+              },
+              // Match 100 is unplayed & mine -> included
+              <String, Object?>{
+                'matchKey': 100,
+                'roundNumber': 3,
+                'status': 'PENDING',
+                'isBye': false,
+                'pitchName': 'Cancha 2',
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                  <String, Object?>{'slotNumber': 2, 'participationKey': 9, 'label': 'Luis Paz'},
+                ],
+              },
+              // Match 101 is BYE -> excluded
+              <String, Object?>{
+                'matchKey': 101,
+                'roundNumber': 1,
+                'status': 'PENDING',
+                'isBye': true,
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                ],
+              },
+              // Match 102 is COMPLETED -> excluded
+              <String, Object?>{
+                'matchKey': 102,
+                'roundNumber': 1,
+                'status': 'COMPLETED',
+                'isBye': false,
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                  <String, Object?>{'slotNumber': 2, 'participationKey': 10, 'label': 'Otro'},
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
 
     await viewModel.load();
 
-    expect(viewModel.status, ViewStatus.success);
     expect(viewModel.totalActionable, 1);
-    expect(viewModel.isFromCache, isFalse);
+    expect(viewModel.toPlayCount, 1);
+    expect(viewModel.upcomingMatches.first.matchKey, 100);
+    expect(viewModel.upcomingMatches.first.pitchName, 'Cancha 2');
+    expect(viewModel.status, ViewStatus.success);
     expect(await cacheStore.readJson('portal_pending_results'), isNotNull);
+    expect(await cacheStore.readJson('portal_upcoming_matches'), isNotNull);
+
+    viewModel.selectTab(MatchesTab.results);
+    expect(viewModel.status, ViewStatus.success);
   });
 
   test('confirmProposal and disputeProposal invoke remote and reload', () async {
@@ -129,7 +241,7 @@ void main() {
     expect(viewModel.status, ViewStatus.empty);
   });
 
-  test('offline fallback returns cached pending results', () async {
+  test('offline fallback returns cached pending results and upcoming matches', () async {
     const cached = PendingResultsPayload(
       awaitingMyConfirmation: <PendingResultItem>[_sampleItem],
       submittedByMe: <PendingResultItem>[],
@@ -145,6 +257,7 @@ void main() {
 
     await viewModel.load();
 
+    viewModel.selectTab(MatchesTab.results);
     expect(viewModel.status, ViewStatus.success);
     expect(viewModel.isFromCache, isTrue);
     expect(viewModel.totalActionable, 1);

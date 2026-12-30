@@ -37,6 +37,7 @@ final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
   List<PortalTournamentSummary> nextMy = const <PortalTournamentSummary>[];
   List<PortalTournamentSummary> nextExplore = const <PortalTournamentSummary>[];
   PortalTournamentDetail? nextDetail;
+  ParticipantTournamentStats? nextStats;
   ApiException? nextError;
 
   @override
@@ -56,6 +57,15 @@ final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
     if (nextError != null) throw nextError!;
     return nextDetail!;
   }
+
+  @override
+  Future<ParticipantTournamentStats> getParticipantStats(
+    int tourKey,
+    int parKey,
+  ) async {
+    if (nextError != null) throw nextError!;
+    return nextStats!;
+  }
 }
 
 const _sampleSummary = PortalTournamentSummary(
@@ -63,8 +73,8 @@ const _sampleSummary = PortalTournamentSummary(
   tourName: 'Open Tamanaco',
   status: 'EN CURSO',
   modality: 'SINGLES',
-  primaryColor: '#1B5E3A',
-  secondaryColor: '#C8A951',
+  primaryColor: '#1C47C6',
+  secondaryColor: '#15803D',
   categoryName: '3ra',
   participantsCount: 16,
   isEnrolled: true,
@@ -129,5 +139,102 @@ void main() {
     expect(result.isFromCache, isTrue);
     expect(result.detail.tournament.tourName, 'Open Tamanaco');
     expect(result.detail.participations.length, 1);
+  });
+
+  test('ParticipantTournamentStats parses response and supports offline cache fallback', () async {
+    final statsJson = <String, Object?>{
+      'tourKey': 10,
+      'tourName': 'Open Tamanaco',
+      'modality': 'SINGLES',
+      'categoryName': '3ra',
+      'participationKey': 1,
+      'label': 'Carlos Pérez',
+      'players': <Object?>[
+        <String, Object?>{
+          'profileKey': 42,
+          'fullName': 'Carlos Pérez',
+          'rankingPosition': 4,
+        },
+      ],
+      'totals': <String, Object?>{
+        'played': 2,
+        'won': 2,
+        'lost': 0,
+        'winPct': 100.0,
+        'setsPlayed': 4,
+        'setsWon': 4,
+        'setsLost': 0,
+        'setsDiff': 4,
+        'setsWinPct': 100.0,
+        'gamesPlayed': 32,
+        'gamesWon': 24,
+        'gamesLost': 8,
+        'gamesDiff': 16,
+        'gamesWinPct': 75.0,
+        'walkoverWins': 0,
+        'walkoverLosses': 0,
+        'retiredWins': 0,
+        'retiredLosses': 0,
+        'tiebreaksWon': 1,
+        'tiebreaksLost': 0,
+        'superTiebreaksWon': 0,
+        'superTiebreaksLost': 0,
+        'avgGamesWonPerMatch': 12.0,
+        'avgGamesLostPerMatch': 4.0,
+        'byes': 0,
+        'pending': 1,
+      },
+      'stages': <Object?>[
+        <String, Object?>{
+          'stageKey': 100,
+          'stageName': 'Grupos',
+          'format': 'ROUND_ROBIN',
+          'played': 2,
+          'won': 2,
+          'lost': 0,
+          'winPct': 100.0,
+          'setsPlayed': 4,
+          'setsWon': 4,
+          'setsLost': 0,
+          'setsWinPct': 100.0,
+          'gamesPlayed': 32,
+          'gamesWon': 24,
+          'gamesLost': 8,
+          'gamesWinPct': 75.0,
+        },
+      ],
+      'matches': <Object?>[
+        <String, Object?>{
+          'matchKey': 501,
+          'stageKey': 100,
+          'stageName': 'Grupo A',
+          'roundNumber': 1,
+          'opponentLabel': 'Luis Paz',
+          'outcome': 'WIN',
+          'scoreFormatted': '7-6(5) 6-2',
+          'setsFor': 2,
+          'setsAgainst': 0,
+          'gamesFor': 13,
+          'gamesAgainst': 8,
+          'isBye': false,
+        },
+      ],
+    };
+
+    remote.nextStats = ParticipantTournamentStats.fromJson(statsJson);
+    final live = await repository.fetchParticipantStats(10, 1);
+    expect(live.isFromCache, isFalse);
+    expect(live.stats.totals.winPct, 100.0);
+    expect(live.stats.totals.gamesDiff, 16);
+    expect(live.stats.matches.first.scoreFormatted, '7-6(5) 6-2');
+
+    remote.nextError = const ApiException(
+      kind: ApiErrorKind.network,
+      message: 'Sin conexión',
+      statusCode: 0,
+    );
+    final cached = await repository.fetchParticipantStats(10, 1);
+    expect(cached.isFromCache, isTrue);
+    expect(cached.stats.label, 'Carlos Pérez');
   });
 }

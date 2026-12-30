@@ -1,3 +1,4 @@
+import '../../../../core/network/json_parsers.dart';
 import '../../../profile/domain/models/player_profile.dart';
 
 final class DirectoryClub {
@@ -8,8 +9,8 @@ final class DirectoryClub {
 
   factory DirectoryClub.fromJson(Map<String, Object?> json) {
     return DirectoryClub(
-      clubKey: (json['clubKey'] as num?)?.toInt() ?? 0,
-      clubName: (json['clubName'] as String?) ?? '',
+      clubKey: jsonInt(json['clubKey']),
+      clubName: jsonString(json['clubName']),
     );
   }
 
@@ -34,10 +35,10 @@ final class DirectoryCategory {
 
   factory DirectoryCategory.fromJson(Map<String, Object?> json) {
     return DirectoryCategory(
-      catKey: (json['catKey'] as num?)?.toInt() ?? 0,
-      categoryName: (json['categoryName'] as String?) ?? '',
-      rankingName: json['rankingName'] as String?,
-      rankingPosition: (json['rankingPosition'] as num?)?.toInt() ?? 0,
+      catKey: jsonInt(json['catKey']),
+      categoryName: jsonString(json['categoryName']),
+      rankingName: jsonNullableString(json['rankingName']),
+      rankingPosition: jsonInt(json['rankingPosition']),
     );
   }
 
@@ -58,6 +59,7 @@ final class DirectoryPlayer {
     required this.sex,
     this.age,
     this.photoOneUrl,
+    this.photoTwoUrl,
     required this.clubs,
     required this.tennisCategories,
     this.stats,
@@ -68,34 +70,28 @@ final class DirectoryPlayer {
   final String sex;
   final int? age;
   final String? photoOneUrl;
+  final String? photoTwoUrl;
   final List<DirectoryClub> clubs;
   final List<DirectoryCategory> tennisCategories;
   final PlayerStats? stats;
 
   factory DirectoryPlayer.fromJson(Map<String, Object?> json) {
-    final clubsRaw = json['clubs'];
-    final catsRaw = json['tennisCategories'];
-    final statsRaw = json['stats'];
+    final statsRaw = jsonMap(json['stats']);
 
     return DirectoryPlayer(
-      profileKey: (json['profileKey'] as num?)?.toInt() ?? 0,
-      fullName: (json['fullName'] as String?) ?? '',
-      sex: (json['sex'] as String?) ?? '',
-      age: (json['age'] as num?)?.toInt(),
-      photoOneUrl: json['photoOneUrl'] as String?,
-      clubs: clubsRaw is List<Object?>
-          ? clubsRaw
-              .whereType<Map<String, Object?>>()
-              .map(DirectoryClub.fromJson)
-              .toList(growable: false)
-          : const <DirectoryClub>[],
-      tennisCategories: catsRaw is List<Object?>
-          ? catsRaw
-              .whereType<Map<String, Object?>>()
-              .map(DirectoryCategory.fromJson)
-              .toList(growable: false)
-          : const <DirectoryCategory>[],
-      stats: statsRaw is Map<String, Object?> ? PlayerStats.fromJson(statsRaw) : null,
+      profileKey: jsonInt(json['profileKey']),
+      fullName: jsonString(json['fullName']),
+      sex: jsonString(json['sex']),
+      age: jsonNullableInt(json['age']),
+      photoOneUrl: jsonNullableString(json['photoOneUrl']),
+      photoTwoUrl: jsonNullableString(json['photoTwoUrl']),
+      clubs: jsonMapList(json['clubs'])
+          .map(DirectoryClub.fromJson)
+          .toList(growable: false),
+      tennisCategories: jsonMapList(json['tennisCategories'])
+          .map(DirectoryCategory.fromJson)
+          .toList(growable: false),
+      stats: statsRaw != null ? PlayerStats.fromJson(statsRaw) : null,
     );
   }
 
@@ -105,6 +101,7 @@ final class DirectoryPlayer {
         'sex': sex,
         'age': age,
         'photoOneUrl': photoOneUrl,
+        'photoTwoUrl': photoTwoUrl,
         'clubs': clubs.map((c) => c.toJson()).toList(growable: false),
         'tennisCategories':
             tennisCategories.map((c) => c.toJson()).toList(growable: false),

@@ -15,7 +15,10 @@ final class ProfileViewModel extends ChangeNotifier {
   ViewStatus _status = ViewStatus.loading;
   PlayerProfile? _profile;
   PlayerMatchHistory? _history;
+  List<PlayerPlaceOption> _places = const <PlayerPlaceOption>[];
+  List<PlayerClubOption> _clubs = const <PlayerClubOption>[];
   bool _isFromCache = false;
+  bool _isFetching = false;
   DateTime? _cachedAt;
   bool _isMutating = false;
   String? _errorMessage;
@@ -24,6 +27,8 @@ final class ProfileViewModel extends ChangeNotifier {
   ViewStatus get status => _status;
   PlayerProfile? get profile => _profile;
   PlayerMatchHistory? get history => _history;
+  List<PlayerPlaceOption> get places => _places;
+  List<PlayerClubOption> get clubs => _clubs;
   bool get isFromCache => _isFromCache;
   DateTime? get cachedAt => _cachedAt;
   bool get isMutating => _isMutating;
@@ -31,6 +36,8 @@ final class ProfileViewModel extends ChangeNotifier {
   String? get mutationError => _mutationError;
 
   Future<void> load() async {
+    if (_isFetching) return;
+    _isFetching = true;
     _status = ViewStatus.loading;
     _errorMessage = null;
     notifyListeners();
@@ -39,13 +46,19 @@ final class ProfileViewModel extends ChangeNotifier {
       final snapshot = await _repository.fetchMyProfileSnapshot();
       _profile = snapshot.profile;
       _history = snapshot.history;
+      _places = snapshot.places;
+      _clubs = snapshot.clubs;
       _isFromCache = snapshot.isFromCache;
       _cachedAt = snapshot.cachedAt;
       _status = ViewStatus.success;
-      notifyListeners();
     } on ApiException catch (e) {
       _errorMessage = e.message;
       _status = ViewStatus.error;
+    } catch (_) {
+      _errorMessage = 'No se pudo cargar tu perfil. Intenta de nuevo.';
+      _status = ViewStatus.error;
+    } finally {
+      _isFetching = false;
       notifyListeners();
     }
   }
@@ -68,6 +81,11 @@ final class ProfileViewModel extends ChangeNotifier {
       _isMutating = false;
       notifyListeners();
       return false;
+    } catch (_) {
+      _mutationError = 'No se pudo actualizar tu perfil.';
+      _isMutating = false;
+      notifyListeners();
+      return false;
     }
   }
 
@@ -86,6 +104,11 @@ final class ProfileViewModel extends ChangeNotifier {
       _isMutating = false;
       notifyListeners();
       return false;
+    } catch (_) {
+      _mutationError = 'No se pudo dar de baja tu perfil.';
+      _isMutating = false;
+      notifyListeners();
+      return false;
     }
   }
 
@@ -99,7 +122,10 @@ final class ProfileViewModel extends ChangeNotifier {
   void clear() {
     _profile = null;
     _history = null;
+    _places = const <PlayerPlaceOption>[];
+    _clubs = const <PlayerClubOption>[];
     _isFromCache = false;
+    _isFetching = false;
     _cachedAt = null;
     _errorMessage = null;
     _mutationError = null;

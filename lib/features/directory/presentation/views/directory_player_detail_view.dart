@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
+import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../profile/domain/models/player_profile.dart';
 import '../../domain/models/directory_player.dart';
 import '../view_models/directory_view_model.dart';
@@ -59,10 +62,16 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
         _history = detail.history;
         _status = ViewStatus.success;
       });
-    } on Exception catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
+        _errorMessage = e.message;
+        _status = ViewStatus.error;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'No se pudo cargar la ficha del jugador.';
         _status = ViewStatus.error;
       });
     }
@@ -71,11 +80,14 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
   @override
   Widget build(BuildContext context) {
     final player = _player;
-    final scheme = Theme.of(context).colorScheme;
+    final secondaryPhotoUrl = resolveRemoteImageUrl(player?.photoTwoUrl);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(player?.fullName.isNotEmpty == true ? player!.fullName : 'Jugador'),
+      appBar: TamanacoAppBar(
+        title: player?.fullName.isNotEmpty == true
+            ? player!.fullName
+            : 'Jugador',
+        subtitle: 'Ficha deportiva pública',
       ),
       body: SafeArea(
         child: AsyncStateView(
@@ -87,78 +99,114 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
             children: <Widget>[
               if (player != null)
                 Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Container(
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: <Color>[
+                              AppTheme.brandPrimary,
+                              AppTheme.brandSecondary,
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            CircleAvatar(
-                              radius: 26,
-                              backgroundColor:
-                                  scheme.primary.withValues(alpha: 0.14),
-                              child: Icon(
-                                Icons.person,
-                                color: scheme.primary,
-                                size: 28,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Text(
-                                    player.fullName,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
+                            Row(
+                              children: <Widget>[
+                                PlayerAvatar(
+                                  name: player.fullName,
+                                  photoUrl: player.photoOneUrl,
+                                  radius: 36,
+                                  ringColor: AppTheme.brandPrimary,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Text(
+                                        player.fullName,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.brandNavy,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        player.age != null
+                                            ? '${player.sex} · ${player.age} años'
+                                            : player.sex,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: AppTheme.brandTextMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    player.age != null
-                                        ? '${player.sex} · ${player.age} años'
-                                        : player.sex,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(color: Colors.black54),
+                                ),
+                                if (secondaryPhotoUrl != null) ...<Widget>[
+                                  const SizedBox(width: 8),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.network(
+                                      secondaryPhotoUrl,
+                                      width: 52,
+                                      height: 52,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (player.clubs.isNotEmpty ||
+                                player.tennisCategories.isNotEmpty) ...<Widget>[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: <Widget>[
+                                  ...player.clubs.map(
+                                    (c) => Chip(
+                                      label: Text(c.clubName),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                  ...player.tennisCategories.map(
+                                    (cat) => Chip(
+                                      label: Text(cat.categoryName),
+                                      visualDensity: VisualDensity.compact,
+                                      backgroundColor:
+                                          AppTheme.brandSecondarySoft,
+                                      side: const BorderSide(
+                                        color: AppTheme.brandSecondaryBorder,
+                                      ),
+                                      labelStyle: const TextStyle(
+                                        color: AppTheme.brandSecondary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
+                            ],
                           ],
                         ),
-                        if (player.clubs.isNotEmpty ||
-                            player.tennisCategories.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: <Widget>[
-                              ...player.clubs.map(
-                                (c) => Chip(
-                                  label: Text(c.clubName),
-                                  visualDensity: VisualDensity.compact,
-                                  side: BorderSide.none,
-                                ),
-                              ),
-                              ...player.tennisCategories.map(
-                                (cat) => Chip(
-                                  label: Text(cat.categoryName),
-                                  visualDensity: VisualDensity.compact,
-                                  side: BorderSide.none,
-                                  backgroundColor:
-                                      scheme.primary.withValues(alpha: 0.08),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               const SizedBox(height: 16),
@@ -168,23 +216,37 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                     padding: const EdgeInsets.all(16),
                     child: Row(
                       children: <Widget>[
-                        _StatCell(label: 'Jugados', value: '${_history!.summary.played}'),
-                        _StatCell(label: 'Victorias', value: '${_history!.summary.won}'),
-                        _StatCell(label: 'Derrotas', value: '${_history!.summary.lost}'),
+                        _StatCell(
+                          label: 'Jugados',
+                          value: '${_history!.summary.played}',
+                        ),
+                        _StatCell(
+                          label: 'Victorias',
+                          value: '${_history!.summary.won}',
+                          color: AppTheme.brandSecondary,
+                        ),
+                        _StatCell(
+                          label: 'Derrotas',
+                          value: '${_history!.summary.lost}',
+                          color: AppTheme.brandDanger,
+                        ),
                         _StatCell(
                           label: 'Racha',
                           value: '${_history!.summary.currentWinStreak}',
+                          color: AppTheme.brandPrimary,
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
+                const Text(
                   'Últimos partidos',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: Colors.black54,
-                      ),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.brandTextMuted,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (_history!.matches.isEmpty)
@@ -192,7 +254,9 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                     child: Padding(
                       padding: EdgeInsets.all(20),
                       child: Center(
-                        child: Text('Este jugador aún no tiene partidos registrados.'),
+                        child: Text(
+                          'Este jugador aún no tiene partidos registrados.',
+                        ),
                       ),
                     ),
                   )
@@ -205,6 +269,10 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                               'vs ${match.opponentLabel.isNotEmpty ? match.opponentLabel : 'Por definir'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.brandNavy,
+                              ),
                             ),
                             subtitle: Text(
                               '${match.tourName} · ${match.stageName}',
@@ -215,11 +283,10 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
                               match.scoreFormatted.isNotEmpty
                                   ? match.scoreFormatted
                                   : match.outcome,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700)
-                                  .tabular,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ).tabular,
                             ),
                           ),
                         ),
@@ -234,10 +301,11 @@ class _DirectoryPlayerDetailViewState extends State<DirectoryPlayerDetailView> {
 }
 
 class _StatCell extends StatelessWidget {
-  const _StatCell({required this.label, required this.value});
+  const _StatCell({required this.label, required this.value, this.color});
 
   final String label;
   final String value;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -246,18 +314,19 @@ class _StatCell extends StatelessWidget {
         children: <Widget>[
           Text(
             value,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700)
-                .tabular,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: color ?? AppTheme.brandNavy,
+            ).tabular,
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.black54,
-                ),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppTheme.brandTextMuted,
+            ),
           ),
         ],
       ),

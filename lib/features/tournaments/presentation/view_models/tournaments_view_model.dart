@@ -56,10 +56,13 @@ final class TournamentsViewModel extends ChangeNotifier {
       _isFromCache = result.isFromCache;
       _cachedAt = result.cachedAt;
       _status = result.tournaments.isEmpty ? ViewStatus.empty : ViewStatus.success;
-      notifyListeners();
     } on ApiException catch (e) {
       _errorMessage = e.message;
       _status = ViewStatus.error;
+    } catch (_) {
+      _errorMessage = 'No se pudieron cargar los torneos.';
+      _status = ViewStatus.error;
+    } finally {
       notifyListeners();
     }
   }

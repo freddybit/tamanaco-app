@@ -1,18 +1,33 @@
+import '../../../../core/network/json_parsers.dart';
+
+/// Matches backend `SetScoreInputDto` (`api-tamanaco/src/tournaments/dto/match-result.dto.ts`).
 final class SetScoreInput {
   const SetScoreInput({
-    required this.slot1Games,
-    required this.slot2Games,
-    this.tiebreakWinnerSlot,
+    required this.setNumber,
+    required this.gamesPlayerOne,
+    required this.gamesPlayerTwo,
+    this.tieBreak,
+    this.tiePlayerOne,
+    this.tiePlayerTwo,
+    this.superTieBreak,
   });
 
-  final int slot1Games;
-  final int slot2Games;
-  final int? tiebreakWinnerSlot;
+  final int setNumber;
+  final int gamesPlayerOne;
+  final int gamesPlayerTwo;
+  final bool? tieBreak;
+  final int? tiePlayerOne;
+  final int? tiePlayerTwo;
+  final bool? superTieBreak;
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'slot1Games': slot1Games,
-        'slot2Games': slot2Games,
-        if (tiebreakWinnerSlot != null) 'tiebreakWinnerSlot': tiebreakWinnerSlot,
+        'setNumber': setNumber,
+        'gamesPlayerOne': gamesPlayerOne,
+        'gamesPlayerTwo': gamesPlayerTwo,
+        if (tieBreak != null) 'tieBreak': tieBreak,
+        if (tiePlayerOne != null) 'tiePlayerOne': tiePlayerOne,
+        if (tiePlayerTwo != null) 'tiePlayerTwo': tiePlayerTwo,
+        if (superTieBreak != null) 'superTieBreak': superTieBreak,
       };
 }
 
@@ -38,30 +53,41 @@ final class MatchProposalSummary {
   final String? proposedByName;
 
   factory MatchProposalSummary.fromJson(Map<String, Object?> json) {
-    final resultRaw = json['proposedResult'];
+    final resultRaw = jsonMap(json['proposedResult']);
+    var proposedStatus = jsonNullableString(json['proposedStatus']);
+    var winnerSlot =
+        jsonNullableInt(json['proposedWinnerSlot'] ?? json['winnerSlot']);
     String? score;
-    String? proposedStatus = json['proposedStatus'] as String?;
-    int? winnerSlot = (json['winnerSlot'] as num?)?.toInt();
 
-    if (resultRaw is Map<String, Object?>) {
-      proposedStatus ??= resultRaw['status'] as String?;
-      winnerSlot ??= (resultRaw['winnerSlot'] as num?)?.toInt();
-      final s = resultRaw['scoreFormatted'];
-      if (s is String && s.trim().isNotEmpty) {
-        score = s.trim();
+    if (resultRaw != null) {
+      proposedStatus ??= jsonNullableString(resultRaw['status']);
+      winnerSlot ??= jsonNullableInt(resultRaw['winnerSlot']);
+      score = jsonNullableString(resultRaw['scoreFormatted']);
+    }
+
+    score ??= jsonNullableString(json['scoreFormatted']);
+    if (score == null) {
+      final setsText = formatSetScoreList(
+        json['proposedSets'] ?? resultRaw?['sets'],
+      );
+      if (setsText.isNotEmpty) {
+        score = setsText;
+      } else if (proposedStatus == 'WALKOVER') {
+        score = 'W.O.';
+      } else if (proposedStatus == 'RETIRED') {
+        score = 'Retiro';
       }
     }
-    score ??= json['scoreFormatted'] as String?;
 
     return MatchProposalSummary(
-      proposalKey: (json['proposalKey'] as num?)?.toInt() ?? 0,
-      status: (json['status'] as String?) ?? 'PENDING',
-      proposerSlot: (json['proposerSlot'] as num?)?.toInt() ?? 1,
+      proposalKey: jsonInt(json['proposalKey']),
+      status: jsonString(json['status'], 'PENDING'),
+      proposerSlot: jsonInt(json['proposerSlot'], 1),
       proposedStatus: proposedStatus,
       winnerSlot: winnerSlot,
       scoreFormatted: score,
-      disputeReason: json['disputeReason'] as String?,
-      proposedByName: json['proposedByName'] as String?,
+      disputeReason: jsonNullableString(json['disputeReason']),
+      proposedByName: jsonNullableString(json['proposedByName']),
     );
   }
 
@@ -105,19 +131,19 @@ final class PendingResultItem {
   final MatchProposalSummary proposal;
 
   factory PendingResultItem.fromJson(Map<String, Object?> json) {
-    final proposalRaw = json['proposal'];
+    final proposalRaw = jsonMap(json['proposal']);
     return PendingResultItem(
-      tourKey: (json['tourKey'] as num?)?.toInt() ?? 0,
-      tourName: (json['tourName'] as String?) ?? 'Torneo',
-      modality: (json['modality'] as String?) ?? 'SINGLES',
-      stageName: (json['stageName'] as String?) ?? 'Fase',
-      roundNumber: (json['roundNumber'] as num?)?.toInt() ?? 1,
-      matchKey: (json['matchKey'] as num?)?.toInt() ?? 0,
-      matchStatus: (json['matchStatus'] as String?) ?? '',
-      mySlot: (json['mySlot'] as num?)?.toInt() ?? 1,
-      slot1Label: (json['slot1Label'] as String?) ?? 'Jugador 1',
-      slot2Label: (json['slot2Label'] as String?) ?? 'Jugador 2',
-      proposal: proposalRaw is Map<String, Object?>
+      tourKey: jsonInt(json['tourKey']),
+      tourName: jsonString(json['tourName'], 'Torneo'),
+      modality: jsonString(json['modality'], 'SINGLES'),
+      stageName: jsonString(json['stageName'], 'Fase'),
+      roundNumber: jsonInt(json['roundNumber'], 1),
+      matchKey: jsonInt(json['matchKey']),
+      matchStatus: jsonString(json['matchStatus']),
+      mySlot: jsonInt(json['mySlot'], 1),
+      slot1Label: jsonString(json['slot1Label'], 'Jugador 1'),
+      slot2Label: jsonString(json['slot2Label'], 'Jugador 2'),
+      proposal: proposalRaw != null
           ? MatchProposalSummary.fromJson(proposalRaw)
           : const MatchProposalSummary(
               proposalKey: 0,
@@ -164,24 +190,27 @@ final class PendingResultsPayload {
   bool get isEmpty =>
       awaitingMyConfirmation.isEmpty && submittedByMe.isEmpty && disputed.isEmpty;
 
-  factory PendingResultsPayload.fromJson(Map<String, Object?> json) {
-    List<PendingResultItem> parseList(String key) {
-      final raw = json[key];
-      if (raw is! List<Object?>) return const <PendingResultItem>[];
-      return raw
-          .whereType<Map<String, Object?>>()
-          .map(PendingResultItem.fromJson)
-          .toList(growable: false);
-    }
+  Set<int> get allMatchKeys => <int>{
+        for (final item in awaitingMyConfirmation) item.matchKey,
+        for (final item in submittedByMe) item.matchKey,
+        for (final item in disputed) item.matchKey,
+      };
 
-    final awaiting = parseList('awaitingMyConfirmation');
-    final submitted = parseList('submittedByMe');
-    final disputed = parseList('disputed');
+  factory PendingResultsPayload.fromJson(Map<String, Object?> json) {
+    final awaiting = jsonMapList(json['awaitingMyConfirmation'])
+        .map(PendingResultItem.fromJson)
+        .toList(growable: false);
+    final submitted = jsonMapList(json['submittedByMe'])
+        .map(PendingResultItem.fromJson)
+        .toList(growable: false);
+    final disputed = jsonMapList(json['disputed'])
+        .map(PendingResultItem.fromJson)
+        .toList(growable: false);
     return PendingResultsPayload(
       awaitingMyConfirmation: awaiting,
       submittedByMe: submitted,
       disputed: disputed,
-      totalActionable: (json['totalActionable'] as num?)?.toInt() ?? awaiting.length,
+      totalActionable: jsonInt(json['totalActionable'], awaiting.length),
     );
   }
 
@@ -193,4 +222,179 @@ final class PendingResultsPayload {
         'disputed': disputed.map((e) => e.toJson()).toList(growable: false),
         'totalActionable': totalActionable,
       };
+}
+
+/// Unplayed match extracted from `GET /tournaments/my-tournaments` where the
+/// player's participation is assigned and status is non-terminal (`PENDING` or `IN_PROGRESS`).
+final class UpcomingMatchItem {
+  const UpcomingMatchItem({
+    required this.tourKey,
+    required this.tourName,
+    required this.modality,
+    this.primaryColor,
+    this.secondaryColor,
+    this.logoUrl,
+    required this.stageName,
+    required this.roundNumber,
+    required this.matchKey,
+    required this.status,
+    required this.mySlot,
+    required this.slot1Label,
+    required this.slot2Label,
+    this.scheduledAt,
+    this.pitchName,
+    required this.hasBothSlots,
+  });
+
+  final int tourKey;
+  final String tourName;
+  final String modality;
+  final String? primaryColor;
+  final String? secondaryColor;
+  final String? logoUrl;
+  final String stageName;
+  final int roundNumber;
+  final int matchKey;
+  final String status;
+  final int mySlot;
+  final String slot1Label;
+  final String slot2Label;
+  final String? scheduledAt;
+  final String? pitchName;
+  final bool hasBothSlots;
+
+  factory UpcomingMatchItem.fromJson(Map<String, Object?> json) {
+    return UpcomingMatchItem(
+      tourKey: jsonInt(json['tourKey']),
+      tourName: jsonString(json['tourName'], 'Torneo'),
+      modality: jsonString(json['modality'], 'SINGLES'),
+      primaryColor: jsonNullableString(json['primaryColor']),
+      secondaryColor: jsonNullableString(json['secondaryColor']),
+      logoUrl: jsonNullableString(json['logoUrl']),
+      stageName: jsonString(json['stageName'], 'Fase'),
+      roundNumber: jsonInt(json['roundNumber'], 1),
+      matchKey: jsonInt(json['matchKey']),
+      status: jsonString(json['status'], 'PENDING'),
+      mySlot: jsonInt(json['mySlot'], 1),
+      slot1Label: jsonString(json['slot1Label'], 'Por definir'),
+      slot2Label: jsonString(json['slot2Label'], 'Por definir'),
+      scheduledAt: jsonNullableString(json['scheduledAt']),
+      pitchName: jsonNullableString(json['pitchName']),
+      hasBothSlots: jsonBool(json['hasBothSlots']),
+    );
+  }
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'tourKey': tourKey,
+        'tourName': tourName,
+        'modality': modality,
+        'primaryColor': primaryColor,
+        'secondaryColor': secondaryColor,
+        'logoUrl': logoUrl,
+        'stageName': stageName,
+        'roundNumber': roundNumber,
+        'matchKey': matchKey,
+        'status': status,
+        'mySlot': mySlot,
+        'slot1Label': slot1Label,
+        'slot2Label': slot2Label,
+        'scheduledAt': scheduledAt,
+        'pitchName': pitchName,
+        'hasBothSlots': hasBothSlots,
+      };
+
+  /// Parses all pending-to-play matches from the raw `GET /tournaments/my-tournaments` list.
+  static List<UpcomingMatchItem> extractFromMyTournaments(
+    List<Map<String, Object?>> tournaments,
+  ) {
+    final result = <UpcomingMatchItem>[];
+
+    for (final tour in tournaments) {
+      final myParKey = jsonNullableInt(tour['myParticipationKey']);
+      if (myParKey == null) continue;
+
+      final tourKey = jsonInt(tour['tourKey']);
+      final tourName = jsonString(tour['tourName'], 'Torneo');
+      final modality = jsonString(tour['modality'], 'SINGLES');
+      final primaryColor = jsonNullableString(tour['primaryColor']);
+      final secondaryColor = jsonNullableString(tour['secondaryColor']);
+      final logoUrl = jsonNullableString(tour['logoUrl']) ??
+          jsonNullableString(tour['logo']);
+
+      for (final stage in jsonMapList(tour['stages'])) {
+        final stageName = jsonString(stage['stageName'], 'Fase');
+        for (final match in jsonMapList(stage['matches'])) {
+          if (jsonBool(match['isBye'])) continue;
+
+          final status = jsonString(match['status']).toUpperCase();
+          if (status != 'PENDING' && status != 'IN_PROGRESS') continue;
+
+          final slots = jsonMapList(match['slots']);
+          Map<String, Object?>? slot1;
+          Map<String, Object?>? slot2;
+          for (final s in slots) {
+            final num = jsonInt(s['slotNumber']);
+            if (num == 1) slot1 = s;
+            if (num == 2) slot2 = s;
+          }
+          slot1 ??= slots.isNotEmpty ? slots[0] : null;
+          slot2 ??= slots.length > 1 ? slots[1] : null;
+
+          final s1Key = jsonNullableInt(slot1?['participationKey']);
+          final s2Key = jsonNullableInt(slot2?['participationKey']);
+          final mySlot = s1Key == myParKey
+              ? 1
+              : s2Key == myParKey
+                  ? 2
+                  : null;
+          if (mySlot == null) continue;
+
+          result.add(
+            UpcomingMatchItem(
+              tourKey: tourKey,
+              tourName: tourName,
+              modality: modality,
+              primaryColor: primaryColor,
+              secondaryColor: secondaryColor,
+              logoUrl: logoUrl,
+              stageName: stageName,
+              roundNumber: jsonInt(match['roundNumber'], 1),
+              matchKey: jsonInt(match['matchKey']),
+              status: status,
+              mySlot: mySlot,
+              slot1Label: jsonString(
+                slot1?['label'] ?? slot1?['participationLabel'],
+                'Por definir',
+              ),
+              slot2Label: jsonString(
+                slot2?['label'] ?? slot2?['participationLabel'],
+                'Por definir',
+              ),
+              scheduledAt: jsonNullableString(match['scheduledAt']),
+              pitchName: jsonNullableString(match['pitchName']),
+              hasBothSlots: s1Key != null && s2Key != null,
+            ),
+          );
+        }
+      }
+    }
+
+    result.sort((a, b) {
+      final aDate = a.scheduledAt ?? '';
+      final bDate = b.scheduledAt ?? '';
+      if (aDate.isNotEmpty && bDate.isNotEmpty) {
+        final cmp = aDate.compareTo(bDate);
+        if (cmp != 0) return cmp;
+      } else if (aDate.isNotEmpty) {
+        return -1;
+      } else if (bDate.isNotEmpty) {
+        return 1;
+      }
+      final tCmp = a.tourName.compareTo(b.tourName);
+      if (tCmp != 0) return tCmp;
+      return a.roundNumber.compareTo(b.roundNumber);
+    });
+
+    return result;
+  }
 }

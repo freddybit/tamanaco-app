@@ -17,7 +17,20 @@ final class PendingResultsResult {
   final DateTime? cachedAt;
 }
 
-/// Repository for player pending results and proposal mutations with offline cache.
+final class UpcomingMatchesResult {
+  const UpcomingMatchesResult({
+    required this.matches,
+    required this.isFromCache,
+    this.cachedAt,
+  });
+
+  final List<UpcomingMatchItem> matches;
+  final bool isFromCache;
+  final DateTime? cachedAt;
+}
+
+/// Repository for player pending results, unplayed upcoming matches, and
+/// proposal mutations with offline cache.
 final class MatchesRepository {
   MatchesRepository({
     required this._remoteService,
@@ -25,6 +38,7 @@ final class MatchesRepository {
   });
 
   static const String _cacheKey = 'portal_pending_results';
+  static const String _upcomingCacheKey = 'portal_upcoming_matches';
 
   final MatchesRemoteService _remoteService;
   final LocalCacheStore _cacheStore;
@@ -43,6 +57,53 @@ final class MatchesRepository {
             if (decoded is Map<String, Object?>) {
               return PendingResultsResult(
                 payload: PendingResultsPayload.fromJson(decoded),
+                isFromCache: true,
+                cachedAt: entry.cachedAt,
+              );
+            }
+          } on FormatException {
+            // Fall through to rethrow.
+          }
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<UpcomingMatchesResult> fetchUpcomingMatches({
+    Set<int> excludeMatchKeys = const <int>{},
+  }) async {
+    try {
+      final tours = await _remoteService.getMyTournamentsRaw();
+      final allPending = UpcomingMatchItem.extractFromMyTournaments(tours);
+      await _cacheStore.writeJson(
+        _upcomingCacheKey,
+        allPending.map((m) => m.toJson()).toList(growable: false),
+      );
+      final filtered = excludeMatchKeys.isEmpty
+          ? allPending
+          : allPending
+              .where((m) => !excludeMatchKeys.contains(m.matchKey))
+              .toList(growable: false);
+      return UpcomingMatchesResult(matches: filtered, isFromCache: false);
+    } on ApiException catch (e) {
+      if (e.isTransient) {
+        final entry = await _cacheStore.readJson(_upcomingCacheKey);
+        if (entry != null) {
+          try {
+            final decoded = jsonDecode(entry.payload);
+            if (decoded is List<Object?>) {
+              final allPending = decoded
+                  .whereType<Map<String, Object?>>()
+                  .map(UpcomingMatchItem.fromJson)
+                  .toList(growable: false);
+              final filtered = excludeMatchKeys.isEmpty
+                  ? allPending
+                  : allPending
+                      .where((m) => !excludeMatchKeys.contains(m.matchKey))
+                      .toList(growable: false);
+              return UpcomingMatchesResult(
+                matches: filtered,
                 isFromCache: true,
                 cachedAt: entry.cachedAt,
               );
@@ -94,5 +155,8 @@ final class MatchesRepository {
         sets: sets,
       );
 
-  Future<void> clearCache() => _cacheStore.remove(_cacheKey);
+  Future<void> clearCache() async {
+    await _cacheStore.remove(_cacheKey);
+    await _cacheStore.remove(_upcomingCacheKey);
+  }
 }

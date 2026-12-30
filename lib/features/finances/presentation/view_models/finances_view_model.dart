@@ -14,6 +14,7 @@ final class FinancesViewModel extends ChangeNotifier {
   ViewStatus _status = ViewStatus.loading;
   PlayerSelfAccount? _account;
   bool _isFromCache = false;
+  bool _isFetching = false;
   DateTime? _cachedAt;
   String? _errorMessage;
 
@@ -24,6 +25,8 @@ final class FinancesViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   Future<void> load() async {
+    if (_isFetching) return;
+    _isFetching = true;
     _status = ViewStatus.loading;
     _errorMessage = null;
     notifyListeners();
@@ -34,10 +37,14 @@ final class FinancesViewModel extends ChangeNotifier {
       _isFromCache = snapshot.isFromCache;
       _cachedAt = snapshot.cachedAt;
       _status = ViewStatus.success;
-      notifyListeners();
     } on ApiException catch (e) {
       _errorMessage = e.message;
       _status = ViewStatus.error;
+    } catch (_) {
+      _errorMessage = 'No se pudo cargar tu estado de cuenta. Intenta de nuevo.';
+      _status = ViewStatus.error;
+    } finally {
+      _isFetching = false;
       notifyListeners();
     }
   }
@@ -45,6 +52,7 @@ final class FinancesViewModel extends ChangeNotifier {
   void clear() {
     _account = null;
     _isFromCache = false;
+    _isFetching = false;
     _cachedAt = null;
     _errorMessage = null;
     _status = ViewStatus.loading;

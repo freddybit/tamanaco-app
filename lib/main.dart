@@ -51,7 +51,7 @@ void main() {
     tokenStore: tokenStore,
     cacheStore: cacheStore,
   );
-  authViewModel = AuthViewModel(repository: authRepository)..restoreSession();
+  authViewModel = AuthViewModel(repository: authRepository);
 
   profileViewModel = ProfileViewModel(
     repository: ProfileRepository(
@@ -83,6 +83,24 @@ void main() {
       cacheStore: cacheStore,
     ),
   );
+
+  // Automatically refresh the live pending badge after login / session restore
+  // and clear user-scoped ViewModels on logout.
+  AuthStatus? lastAuthStatus;
+  authViewModel.addListener(() {
+    final current = authViewModel.status;
+    if (current == AuthStatus.authenticated &&
+        lastAuthStatus != AuthStatus.authenticated) {
+      matchesViewModel.load();
+    } else if (current == AuthStatus.unauthenticated &&
+        lastAuthStatus == AuthStatus.authenticated) {
+      profileViewModel.clear();
+      matchesViewModel.clear();
+      financesViewModel.clear();
+    }
+    lastAuthStatus = current;
+  });
+  authViewModel.restoreSession();
 
   runApp(
     MultiProvider(

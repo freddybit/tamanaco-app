@@ -37,6 +37,8 @@ final class _FakeProfileRemoteService extends ProfileRemoteService {
 
   PlayerProfile? nextProfile;
   PlayerMatchHistory? nextHistory;
+  List<PlayerPlaceOption> nextPlaces = const <PlayerPlaceOption>[];
+  List<PlayerClubOption> nextClubs = const <PlayerClubOption>[];
   ApiException? nextError;
   UpdateMyProfileRequestDto? lastUpdateDto;
   DeactivateMyProfileRequestDto? lastDeactivateDto;
@@ -52,6 +54,12 @@ final class _FakeProfileRemoteService extends ProfileRemoteService {
     if (nextError != null) throw nextError!;
     return nextHistory!;
   }
+
+  @override
+  Future<List<PlayerPlaceOption>> getPlaces() async => nextPlaces;
+
+  @override
+  Future<List<PlayerClubOption>> getClubs() async => nextClubs;
 
   @override
   Future<PlayerProfile> updateMyProfile(UpdateMyProfileRequestDto request) async {
@@ -71,8 +79,18 @@ PlayerProfile _sampleProfile({String firstName = 'Ana'}) => PlayerProfile(
       profileKey: 7,
       firstName: firstName,
       firstLastname: 'Gómez',
-      sex: 'F',
+      sex: 'Femenino',
+      placeKey: 3,
       placeName: 'Caracas',
+      identityDocument:
+          const PlayerIdentityDocument(type: 'V', docNumber: '12345678'),
+      phones: const <PlayerPhone>[
+        PlayerPhone(
+          areaCode: '+58',
+          operatorCode: '412',
+          phoneNumber: '5551234',
+        ),
+      ],
       isActive: true,
       stats: const PlayerStats(
         matchesPlayed: 10,
@@ -137,29 +155,59 @@ void main() {
     viewModel = ProfileViewModel(repository: repository);
   });
 
-  test('UpdateMyProfileRequestDto never includes privileged keys', () {
+  test('UpdateMyProfileRequestDto serializes extended fields without privileged keys', () {
     const dto = UpdateMyProfileRequestDto(
       firstName: 'Ana',
       firstLastname: 'Gómez',
-      sex: 'F',
+      sex: 'Femenino',
+      birthday: '1995-05-10',
+      placeKey: 3,
+      includePlaceKey: true,
+      identityDocument: PlayerIdentityDocument(type: 'V', docNumber: '12345678'),
+      phones: <PlayerPhone>[
+        PlayerPhone(
+          areaCode: '+58',
+          operatorCode: '412',
+          phoneNumber: '5551234',
+        ),
+      ],
+      clubsKeys: <int>[1, 2],
     );
     final json = dto.toJson();
+    expect(json['place_placeKey'], 3);
+    expect(json['birthday'], '1995-05-10');
+    expect(json['identityDocuments'], <String, Object?>{
+      'type': 'V',
+      'docNumber': '12345678',
+    });
+    expect(json['phones'], hasLength(1));
+    expect(json['clubsKeys'], <int>[1, 2]);
     expect(json.containsKey('playerKey'), isFalse);
     expect(json.containsKey('profileKey'), isFalse);
     expect(json.containsKey('roles'), isFalse);
     expect(json.containsKey('ranking'), isFalse);
+    expect(json.containsKey('emails'), isFalse);
+    expect(json.containsKey('tennisCategoriesKeys'), isFalse);
     expect(json.containsKey('isActive'), isFalse);
   });
 
-  test('load fetches live profile + history and populates cache', () async {
+  test('load fetches live profile + history + catalogs and populates cache', () async {
     remote.nextProfile = _sampleProfile();
     remote.nextHistory = _sampleHistory();
+    remote.nextPlaces = const <PlayerPlaceOption>[
+      PlayerPlaceOption(placeKey: 3, name: 'Caracas', type: 'Ciudad'),
+    ];
+    remote.nextClubs = const <PlayerClubOption>[
+      PlayerClubOption(clubKey: 1, clubName: 'Tamanaco'),
+    ];
 
     await viewModel.load();
 
     expect(viewModel.status, ViewStatus.success);
     expect(viewModel.isFromCache, isFalse);
     expect(viewModel.profile?.fullName, 'Ana Gómez');
+    expect(viewModel.places.length, 1);
+    expect(viewModel.clubs.length, 1);
     expect(viewModel.history?.summary.currentWinStreak, 3);
     expect(await cacheStore.readJson('profile_me'), isNotNull);
     expect(await cacheStore.readJson('profile_my_matches'), isNotNull);
@@ -189,7 +237,7 @@ void main() {
       const UpdateMyProfileRequestDto(
         firstName: 'Andrea',
         firstLastname: 'Gómez',
-        sex: 'F',
+        sex: 'Femenino',
       ),
     );
 

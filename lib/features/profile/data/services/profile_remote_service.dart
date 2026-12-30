@@ -1,10 +1,11 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/json_parsers.dart';
 import '../../domain/models/player_profile.dart';
 import '../dtos/profile_dtos.dart';
 
-/// HTTP service wrapping self-service `/players/me` endpoints.
+/// HTTP service wrapping self-service `/players/me`, `/place`, and `/clubs` endpoints.
 class ProfileRemoteService {
   const ProfileRemoteService({required this._dio});
 
@@ -23,6 +24,13 @@ class ProfileRemoteService {
       return PlayerProfile.fromJson(data);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo procesar tu ficha de jugador.',
+      );
     }
   }
 
@@ -37,6 +45,37 @@ class ProfileRemoteService {
         );
       }
       return PlayerMatchHistory.fromJson(data);
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo procesar tu historial de partidos.',
+      );
+    }
+  }
+
+  Future<List<PlayerPlaceOption>> getPlaces() async {
+    try {
+      final response = await _dio.get<List<Object?>>('/place');
+      return jsonMapList(response.data)
+          .map(PlayerPlaceOption.fromJson)
+          .where((p) => p.placeKey > 0)
+          .toList(growable: false);
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<List<PlayerClubOption>> getClubs() async {
+    try {
+      final response = await _dio.get<List<Object?>>('/clubs');
+      return jsonMapList(response.data)
+          .map(PlayerClubOption.fromJson)
+          .where((c) => c.clubKey > 0)
+          .toList(growable: false);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }
@@ -58,6 +97,13 @@ class ProfileRemoteService {
       return PlayerProfile.fromJson(data);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo procesar la respuesta del perfil.',
+      );
     }
   }
 

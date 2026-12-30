@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tournament_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
 import '../../domain/models/portal_tournament.dart';
 import '../view_models/tournaments_view_model.dart';
+import 'participant_stats_sheet.dart';
 
-/// Dynamic-themed detail view for `/tournaments/portal/:tourKey` with offline support.
+/// Dynamic-themed detail view for `/tournaments/portal/:tourKey` with banner,
+/// logo, player photos, clickable per-player tournament stats, and offline support.
 class TournamentDetailView extends StatefulWidget {
   const TournamentDetailView({
     super.key,
@@ -58,10 +62,16 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
         _cachedAt = result.cachedAt;
         _status = ViewStatus.success;
       });
-    } on Exception catch (e) {
+    } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
+        _errorMessage = e.message;
+        _status = ViewStatus.error;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'No se pudo cargar el detalle del torneo.';
         _status = ViewStatus.error;
       });
     }
@@ -86,7 +96,29 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
           appBar: AppBar(
             backgroundColor: palette.primary,
             foregroundColor: palette.onPrimary,
-            title: Text(summary?.tourName ?? 'Detalle de Torneo'),
+            title: Row(
+              children: <Widget>[
+                TournamentLogoImage(
+                  logoUrl: summary?.logoUrl,
+                  size: 32,
+                  borderRadius: 8,
+                  borderColor: Colors.white.withValues(alpha: 0.4),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    summary?.tourName ?? 'Detalle de Torneo',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.onPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             actions: <Widget>[
               if (isOnline)
                 IconButton(
@@ -100,11 +132,12 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
               labelColor: palette.onPrimary,
               unselectedLabelColor: palette.onPrimary.withValues(alpha: 0.72),
               indicatorColor: palette.secondary,
+              indicatorWeight: 3,
               tabs: const <Tab>[
+                Tab(text: 'Inscritos'),
                 Tab(text: 'Mis partidos'),
                 Tab(text: 'Fases'),
                 Tab(text: 'Tabla'),
-                Tab(text: 'Inscritos'),
               ],
             ),
           ),
@@ -124,14 +157,44 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                     onRetry: _load,
                     child: _detail == null
                         ? const SizedBox.shrink()
-                        : TabBarView(
+                        : Column(
                             children: <Widget>[
-                              _MyMatchesTab(matches: _detail!.myMatches),
-                              _StagesTab(stages: _detail!.stages),
-                              _StandingsTab(rows: _detail!.globalStandings),
-                              _ParticipantsTab(
-                                participants: _detail!.participations,
+                              _TournamentHeroHeader(
+                                summary: _detail!.tournament,
+                                participantsCount:
+                                    _detail!.participations.length,
+                                isEnrolled: _detail!.isEnrolled,
+                                palette: palette,
                               ),
+                              Expanded(
+                                child: TabBarView(
+                                  children: <Widget>[
+                                    _ParticipantsTab(
+                                      tourKey: _detail!.tournament.tourKey,
+                                      participants: _detail!.participations,
+                                      myParticipationKey:
+                                          _detail!.myParticipationKey,
+                                      palette: palette,
+                                    ),
+                                    _MyMatchesTab(matches: _detail!.myMatches),
+                                    _StagesTab(stages: _detail!.stages),
+                                    _StandingsTab(
+                                      tourKey: _detail!.tournament.tourKey,
+                                      rows: _detail!.globalStandings,
+                                      participants: _detail!.participations,
+                                      palette: palette,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (resolveRemoteImageUrl(
+                                    _detail!.tournament.sponsorImageUrl,
+                                  ) !=
+                                  null)
+                                _SponsorFooter(
+                                  sponsorImageUrl:
+                                      _detail!.tournament.sponsorImageUrl!,
+                                ),
                             ],
                           ),
                   ),
@@ -140,6 +203,163 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _TournamentHeroHeader extends StatelessWidget {
+  const _TournamentHeroHeader({
+    required this.summary,
+    required this.participantsCount,
+    required this.isEnrolled,
+    required this.palette,
+  });
+
+  final PortalTournamentSummary summary;
+  final int participantsCount;
+  final bool isEnrolled;
+  final TournamentTheme palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 108,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          TournamentBannerImage(
+            bannerUrl: summary.bannerUrl,
+            palette: palette,
+            height: 108,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: <Widget>[
+                TournamentLogoImage(
+                  logoUrl: summary.logoUrl,
+                  size: 62,
+                  borderRadius: 16,
+                  borderColor: Colors.white,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        <String?>[
+                          summary.modality,
+                          summary.categoryName,
+                        ]
+                            .whereType<String>()
+                            .where((s) => s.isNotEmpty)
+                            .join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        summary.tourName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: <Widget>[
+                          _HeroChip(label: '$participantsCount inscritos'),
+                          if (isEnrolled)
+                            _HeroChip(
+                              label: 'Inscrito',
+                              bg: palette.secondary,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroChip extends StatelessWidget {
+  const _HeroChip({required this.label, this.bg});
+
+  final String label;
+  final Color? bg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg ?? Colors.white.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _SponsorFooter extends StatelessWidget {
+  const _SponsorFooter({required this.sponsorImageUrl});
+
+  final String sponsorImageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = resolveRemoteImageUrl(sponsorImageUrl);
+    if (resolved == null) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const Text(
+            'Patrocinado por',
+            style: TextStyle(
+              fontSize: 11,
+              color: AppTheme.brandTextMuted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Image.network(
+            resolved,
+            height: 22,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ],
       ),
     );
   }
@@ -190,7 +410,10 @@ class _StagesTab extends StatelessWidget {
           child: ExpansionTile(
             title: Text(
               stage.stageName,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.brandNavy,
+              ),
             ),
             subtitle: Text('${stage.format} · ${stage.matches.length} partidos'),
             children: stage.matches
@@ -225,7 +448,10 @@ class _MatchTileCard extends StatelessWidget {
           '${match.sideALabel} vs ${match.sideBLabel}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            color: AppTheme.brandNavy,
+          ),
         ),
         subtitle: Text(
           <String?>[
@@ -241,7 +467,7 @@ class _MatchTileCard extends StatelessWidget {
                 style: Theme.of(context)
                     .textTheme
                     .bodyMedium
-                    ?.copyWith(fontWeight: FontWeight.w700)
+                    ?.copyWith(fontWeight: FontWeight.w800)
                     .tabular,
               ),
       ),
@@ -250,9 +476,17 @@ class _MatchTileCard extends StatelessWidget {
 }
 
 class _StandingsTab extends StatelessWidget {
-  const _StandingsTab({required this.rows});
+  const _StandingsTab({
+    required this.tourKey,
+    required this.rows,
+    required this.participants,
+    required this.palette,
+  });
 
+  final int tourKey;
   final List<PortalStandingRow> rows;
+  final List<PortalParticipant> participants;
+  final TournamentTheme palette;
 
   @override
   Widget build(BuildContext context) {
@@ -261,6 +495,10 @@ class _StandingsTab extends StatelessWidget {
         child: Text('Aún no hay tabla de posiciones disponible.'),
       );
     }
+
+    final participantByKey = <int, PortalParticipant>{
+      for (final p in participants) p.partKey: p,
+    };
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -280,16 +518,50 @@ class _StandingsTab extends StatelessWidget {
               rows: rows
                   .map(
                     (r) => DataRow(
+                      onSelectChanged: r.participationKey == null
+                          ? null
+                          : (_) {
+                              final part =
+                                  participantByKey[r.participationKey!];
+                              showParticipantStatsSheet(
+                                context,
+                                tourKey: tourKey,
+                                partKey: r.participationKey!,
+                                participantLabel: r.label,
+                                players: part?.players ??
+                                    const <PortalParticipantPlayer>[],
+                                palette: palette,
+                              );
+                            },
                       cells: <DataCell>[
-                        DataCell(Text('${r.position}', style: const TextStyle().tabular)),
-                        DataCell(Text(r.label)),
-                        DataCell(Text('${r.played}', style: const TextStyle().tabular)),
-                        DataCell(Text('${r.won}', style: const TextStyle().tabular)),
-                        DataCell(Text('${r.lost}', style: const TextStyle().tabular)),
+                        DataCell(
+                          Text('${r.position}', style: const TextStyle().tabular),
+                        ),
+                        DataCell(
+                          Text(
+                            r.label,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: r.participationKey != null
+                                  ? palette.primary
+                                  : AppTheme.brandTextMain,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text('${r.played}', style: const TextStyle().tabular),
+                        ),
+                        DataCell(
+                          Text('${r.won}', style: const TextStyle().tabular),
+                        ),
+                        DataCell(
+                          Text('${r.lost}', style: const TextStyle().tabular),
+                        ),
                         DataCell(
                           Text(
                             '${r.points}',
-                            style: const TextStyle(fontWeight: FontWeight.w700).tabular,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w800).tabular,
                           ),
                         ),
                       ],
@@ -305,9 +577,17 @@ class _StandingsTab extends StatelessWidget {
 }
 
 class _ParticipantsTab extends StatelessWidget {
-  const _ParticipantsTab({required this.participants});
+  const _ParticipantsTab({
+    required this.tourKey,
+    required this.participants,
+    this.myParticipationKey,
+    required this.palette,
+  });
 
+  final int tourKey;
   final List<PortalParticipant> participants;
+  final int? myParticipationKey;
+  final TournamentTheme palette;
 
   @override
   Widget build(BuildContext context) {
@@ -319,16 +599,110 @@ class _ParticipantsTab extends StatelessWidget {
       itemCount: participants.length,
       itemBuilder: (context, index) {
         final p = participants[index];
+        final isMe = myParticipationKey != null && p.partKey == myParticipationKey;
         return Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            leading: CircleAvatar(
-              child: Text('${index + 1}', style: const TextStyle().tabular),
+          margin: const EdgeInsets.only(bottom: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              color: isMe ? palette.secondary : AppTheme.brandBorder,
+              width: isMe ? 1.5 : 1,
             ),
-            title: Text(p.label),
+          ),
+          child: ListTile(
+            minVerticalPadding: 10,
+            leading: _ParticipantLeadingAvatar(
+              participant: p,
+              ringColor: isMe ? palette.secondary : palette.primary,
+            ),
+            title: Text(
+              p.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppTheme.brandNavy,
+              ),
+            ),
+            subtitle: Text(
+              isMe ? 'Tu inscripción · Toca para ver estadísticas' : 'Ver estadísticas en este torneo',
+              style: TextStyle(
+                fontSize: 12,
+                color: isMe ? palette.secondary : AppTheme.brandTextMuted,
+                fontWeight: isMe ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+            trailing: Icon(
+              Icons.bar_chart_rounded,
+              color: palette.primary,
+            ),
+            onTap: () => showParticipantStatsSheet(
+              context,
+              tourKey: tourKey,
+              partKey: p.partKey,
+              participantLabel: p.label,
+              players: p.players,
+              palette: palette,
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+class _ParticipantLeadingAvatar extends StatelessWidget {
+  const _ParticipantLeadingAvatar({
+    required this.participant,
+    required this.ringColor,
+  });
+
+  final PortalParticipant participant;
+  final Color ringColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final players = participant.players;
+    if (players.isEmpty) {
+      return PlayerAvatar(
+        name: participant.label,
+        radius: 22,
+        ringColor: ringColor,
+      );
+    }
+    if (players.length == 1) {
+      return PlayerAvatar(
+        name: players.first.fullName,
+        photoUrl: players.first.photoUrl,
+        radius: 22,
+        ringColor: ringColor,
+      );
+    }
+    return SizedBox(
+      width: 58,
+      height: 44,
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            left: 0,
+            child: PlayerAvatar(
+              name: players[0].fullName,
+              photoUrl: players[0].photoUrl,
+              radius: 19,
+              ringColor: Colors.white,
+            ),
+          ),
+          Positioned(
+            left: 18,
+            child: PlayerAvatar(
+              name: players[1].fullName,
+              photoUrl: players[1].photoUrl,
+              radius: 19,
+              ringColor: ringColor,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

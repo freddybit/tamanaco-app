@@ -35,7 +35,7 @@ final class _FakeFinancesRemoteService extends FinancesRemoteService {
   _FakeFinancesRemoteService() : super(dio: Dio());
 
   PlayerSelfAccount? nextAccount;
-  ApiException? nextError;
+  Object? nextError;
 
   @override
   Future<PlayerSelfAccount> getMyAccount() async {
@@ -47,23 +47,52 @@ final class _FakeFinancesRemoteService extends FinancesRemoteService {
 const _sampleAccount = PlayerSelfAccount(
   account: AccountSummary(
     accountKey: 1,
-    accountNumber: 'CTA-0001',
+    accountNumber: '10042',
     statusAccount: 'ACTIVE',
     balance: -25.0,
+    creditLimit: 50.0,
+    availableCredit: 25.0,
     currency: 'USD',
   ),
-  delinquencyStatus: 'PENDING',
+  delinquencyStatus: 'Al día',
   totalPending: 25.0,
-  pendingCharges: <AccountChargeItem>[
+  charges: <AccountChargeItem>[
     AccountChargeItem(
+      chargeKey: 10,
       description: 'Inscripción Open Tamanaco',
+      originLabel: 'Torneo Singles',
       chargeStatus: 'PENDING',
       chargeAmount: 25.0,
+      paidAmount: 0,
+      balanceRemaining: 25.0,
+    ),
+  ],
+  pendingCharges: <AccountChargeItem>[
+    AccountChargeItem(
+      chargeKey: 10,
+      description: 'Inscripción Open Tamanaco',
+      originLabel: 'Torneo Singles',
+      chargeStatus: 'PENDING',
+      chargeAmount: 25.0,
+      paidAmount: 0,
       balanceRemaining: 25.0,
     ),
   ],
   completedCharges: <AccountChargeItem>[],
   payments: <AccountPaymentItem>[],
+  movements: <AccountMovementItem>[
+    AccountMovementItem(
+      date: '2026-12-01T00:00:00.000Z',
+      type: 'CHARGE',
+      reference: 'CHG-10',
+      description: 'Inscripción Open Tamanaco',
+      originLabel: 'Torneo Singles',
+      debitUsd: 25.0,
+      creditUsd: 0,
+      runningBalance: -25.0,
+      status: 'PENDING',
+    ),
+  ],
 );
 
 void main() {
@@ -80,6 +109,54 @@ void main() {
       cacheStore: cacheStore,
     );
     viewModel = FinancesViewModel(repository: repository);
+  });
+
+  test('parses integer accountNumber from /finances/my-account/statement cleanly', () {
+    final parsed = PlayerSelfAccount.fromJson(<String, Object?>{
+      'account': <String, Object?>{
+        'accountKey': 1,
+        'accountNumber': 10042, // integer as returned by NestJS API
+        'statusAccount': 'ACTIVE',
+        'balance': -25,
+        'creditLimit': 50,
+        'availableCredit': 25,
+        'currency': 'USD',
+      },
+      'delinquencyStatus': 'Moroso',
+      'totalPending': 25,
+      'charges': <Object?>[
+        <String, Object?>{
+          'chargeKey': 10,
+          'description': 'Inscripción Copa',
+          'originLabel': 'Torneo Singles',
+          'chargeStatus': 'PENDING',
+          'chargeAmount': 25,
+          'paidAmount': 0,
+          'balanceRemaining': 25,
+          'chargeDate': '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      'payments': <Object?>[],
+      'movements': <Object?>[
+        <String, Object?>{
+          'date': '2026-12-01T00:00:00.000Z',
+          'type': 'CHARGE',
+          'reference': 'CHG-10',
+          'description': 'Inscripción Copa',
+          'originLabel': 'Torneo Singles',
+          'debitUsd': 25,
+          'creditUsd': 0,
+          'runningBalance': -25,
+          'status': 'PENDING',
+        },
+      ],
+    });
+
+    expect(parsed.account.accountNumber, '10042');
+    expect(parsed.isDelinquent, isTrue);
+    expect(parsed.pendingCharges.length, 1);
+    expect(parsed.movements.length, 1);
+    expect(parsed.account.availableCredit, 25);
   });
 
   test('load fetches account and caches snapshot', () async {
@@ -105,6 +182,15 @@ void main() {
 
     expect(viewModel.status, ViewStatus.success);
     expect(viewModel.isFromCache, isTrue);
-    expect(viewModel.account?.account.accountNumber, 'CTA-0001');
+    expect(viewModel.account?.account.accountNumber, '10042');
+  });
+
+  test('unexpected exception transitions to error instead of infinite loading', () async {
+    remote.nextError = StateError('boom');
+
+    await viewModel.load();
+
+    expect(viewModel.status, ViewStatus.error);
+    expect(viewModel.errorMessage, isNotNull);
   });
 }

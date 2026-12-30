@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../domain/models/portal_tournament.dart';
 
-/// Read-only HTTP service for `/tournaments/portal/*` list and detail routes.
+/// Read-only HTTP service for `/tournaments/portal/*` list, detail, and stats routes.
 class TournamentsRemoteService {
   const TournamentsRemoteService({required this._dio});
 
@@ -19,6 +19,13 @@ class TournamentsRemoteService {
           .toList(growable: false);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo procesar la lista de torneos.',
+      );
     }
   }
 
@@ -33,6 +40,13 @@ class TournamentsRemoteService {
           .toList(growable: false);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo procesar los torneos disponibles.',
+      );
     }
   }
 
@@ -51,6 +65,42 @@ class TournamentsRemoteService {
       return PortalTournamentDetail.fromJson(data);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo procesar el detalle del torneo.',
+      );
+    }
+  }
+
+  Future<ParticipantTournamentStats> getParticipantStats(
+    int tourKey,
+    int parKey,
+  ) async {
+    try {
+      final response = await _dio.get<Map<String, Object?>>(
+        '/tournaments/portal/$tourKey/participants/$parKey/stats',
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const ApiException(
+          kind: ApiErrorKind.notFound,
+          message: 'No se encontraron estadísticas para esta inscripción.',
+          statusCode: 404,
+        );
+      }
+      return ParticipantTournamentStats.fromJson(data);
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudieron procesar las estadísticas del participante.',
+      );
     }
   }
 }

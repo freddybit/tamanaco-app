@@ -10,17 +10,21 @@ final class ProfileSnapshot {
   const ProfileSnapshot({
     required this.profile,
     required this.history,
+    this.places = const <PlayerPlaceOption>[],
+    this.clubs = const <PlayerClubOption>[],
     required this.isFromCache,
     this.cachedAt,
   });
 
   final PlayerProfile profile;
   final PlayerMatchHistory history;
+  final List<PlayerPlaceOption> places;
+  final List<PlayerClubOption> clubs;
   final bool isFromCache;
   final DateTime? cachedAt;
 }
 
-/// Repository for self-service player profile and match history with offline cache.
+/// Repository for self-service player profile, match history, and catalogs with offline cache.
 final class ProfileRepository {
   ProfileRepository({
     required this._remoteService,
@@ -29,6 +33,8 @@ final class ProfileRepository {
 
   static const String _profileCacheKey = 'profile_me';
   static const String _historyCacheKey = 'profile_my_matches';
+  static const String _placesCacheKey = 'catalog_places';
+  static const String _clubsCacheKey = 'catalog_clubs';
 
   final ProfileRemoteService _remoteService;
   final LocalCacheStore _cacheStore;
@@ -45,9 +51,14 @@ final class ProfileRepository {
       await _cacheStore.writeJson(_profileCacheKey, profile.toJson());
       await _cacheStore.writeJson(_historyCacheKey, history.toJson());
 
+      final places = await _fetchPlacesSafe();
+      final clubs = await _fetchClubsSafe();
+
       return ProfileSnapshot(
         profile: profile,
         history: history,
+        places: places,
+        clubs: clubs,
         isFromCache: false,
       );
     } on ApiException catch (e) {
@@ -58,6 +69,32 @@ final class ProfileRepository {
         }
       }
       rethrow;
+    }
+  }
+
+  Future<List<PlayerPlaceOption>> _fetchPlacesSafe() async {
+    try {
+      final places = await _remoteService.getPlaces();
+      await _cacheStore.writeJson(
+        _placesCacheKey,
+        places.map((p) => p.toJson()).toList(growable: false),
+      );
+      return places;
+    } catch (_) {
+      return _readCachedPlaces();
+    }
+  }
+
+  Future<List<PlayerClubOption>> _fetchClubsSafe() async {
+    try {
+      final clubs = await _remoteService.getClubs();
+      await _cacheStore.writeJson(
+        _clubsCacheKey,
+        clubs.map((c) => c.toJson()).toList(growable: false),
+      );
+      return clubs;
+    } catch (_) {
+      return _readCachedClubs();
     }
   }
 
@@ -94,11 +131,43 @@ final class ProfileRepository {
       return ProfileSnapshot(
         profile: PlayerProfile.fromJson(profileJson),
         history: PlayerMatchHistory.fromJson(historyJson),
+        places: await _readCachedPlaces(),
+        clubs: await _readCachedClubs(),
         isFromCache: true,
         cachedAt: profileEntry.cachedAt,
       );
     } on FormatException {
       return null;
+    }
+  }
+
+  Future<List<PlayerPlaceOption>> _readCachedPlaces() async {
+    final entry = await _cacheStore.readJson(_placesCacheKey);
+    if (entry == null) return const <PlayerPlaceOption>[];
+    try {
+      final decoded = jsonDecode(entry.payload);
+      if (decoded is! List<Object?>) return const <PlayerPlaceOption>[];
+      return decoded
+          .whereType<Map<String, Object?>>()
+          .map(PlayerPlaceOption.fromJson)
+          .toList(growable: false);
+    } on FormatException {
+      return const <PlayerPlaceOption>[];
+    }
+  }
+
+  Future<List<PlayerClubOption>> _readCachedClubs() async {
+    final entry = await _cacheStore.readJson(_clubsCacheKey);
+    if (entry == null) return const <PlayerClubOption>[];
+    try {
+      final decoded = jsonDecode(entry.payload);
+      if (decoded is! List<Object?>) return const <PlayerClubOption>[];
+      return decoded
+          .whereType<Map<String, Object?>>()
+          .map(PlayerClubOption.fromJson)
+          .toList(growable: false);
+    } on FormatException {
+      return const <PlayerClubOption>[];
     }
   }
 }

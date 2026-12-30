@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/json_parsers.dart';
 import '../../domain/models/pending_results.dart';
 
-/// HTTP service wrapping self-service match proposal and pending-results endpoints.
+/// HTTP service wrapping self-service match proposal, pending-results, and
+/// enrolled tournament match endpoints.
 class MatchesRemoteService {
   const MatchesRemoteService({required this._dio});
 
@@ -20,6 +22,30 @@ class MatchesRemoteService {
       return PendingResultsPayload.fromJson(data);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudieron procesar los resultados pendientes.',
+      );
+    }
+  }
+
+  Future<List<Map<String, Object?>>> getMyTournamentsRaw() async {
+    try {
+      final response =
+          await _dio.get<List<Object?>>('/tournaments/my-tournaments');
+      return jsonMapList(response.data);
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudieron procesar tus partidos pendientes por jugar.',
+      );
     }
   }
 
@@ -35,7 +61,7 @@ class MatchesRemoteService {
         '/tournaments/portal/$tourKey/matches/$matchKey/proposal',
         data: <String, Object?>{
           'status': status,
-          if (winnerSlot != null) 'winnerSlot': winnerSlot,
+          'winnerSlot': ?winnerSlot,
           if (sets != null)
             'sets': sets.map((s) => s.toJson()).toList(growable: false),
         },
@@ -57,7 +83,7 @@ class MatchesRemoteService {
         '/tournaments/portal/$tourKey/matches/$matchKey/proposal',
         data: <String, Object?>{
           'status': status,
-          if (winnerSlot != null) 'winnerSlot': winnerSlot,
+          'winnerSlot': ?winnerSlot,
           if (sets != null)
             'sets': sets.map((s) => s.toJson()).toList(growable: false),
         },

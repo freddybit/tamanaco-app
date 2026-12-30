@@ -25,8 +25,8 @@ final class AppRoutes {
   static const String tournaments = '/portal/tournaments';
   static const String pendingResults = '/portal/pending-results';
   static const String directory = '/portal/players';
-  static const String account = '/portal/account';
   static const String profile = '/portal/profile';
+  static const String account = '/portal/profile/account';
 }
 
 GoRouter createAppRouter({
@@ -128,16 +128,14 @@ GoRouter createAppRouter({
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                path: AppRoutes.account,
-                builder: (context, state) => const AccountView(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
                 path: AppRoutes.profile,
                 builder: (context, state) => const ProfileView(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'account',
+                    builder: (context, state) => const AccountView(),
+                  ),
+                ],
               ),
             ],
           ),

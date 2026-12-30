@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
+import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
 import '../../domain/models/directory_player.dart';
 import '../view_models/directory_view_model.dart';
@@ -59,8 +61,9 @@ class _DirectoryViewState extends State<DirectoryView> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Directorio'),
+      appBar: TamanacoAppBar(
+        title: 'Directorio',
+        subtitle: 'Jugadores activos del club',
         actions: <Widget>[
           if (isOnline)
             IconButton(
@@ -102,7 +105,6 @@ class _DirectoryViewState extends State<DirectoryView> {
                                 );
                               },
                             ),
-                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                     onSubmitted: (value) => vm.applyFilters(
@@ -212,7 +214,6 @@ class _DirectoryPlayerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final stats = player.stats;
     final recordText =
         stats != null ? '${stats.matchesWon}G - ${stats.matchesLost}P' : null;
@@ -223,15 +224,20 @@ class _DirectoryPlayerCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
         minVerticalPadding: 12,
-        leading: CircleAvatar(
-          backgroundColor: scheme.primary.withValues(alpha: 0.12),
-          child: Icon(Icons.person_outline, color: scheme.primary),
+        leading: PlayerAvatar(
+          name: player.fullName,
+          photoUrl: player.photoOneUrl,
+          radius: 24,
+          ringColor: AppTheme.brandPrimaryBorder,
         ),
         title: Text(
           player.fullName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            color: AppTheme.brandNavy,
+          ),
         ),
         subtitle: Text(
           <String?>[
@@ -239,19 +245,27 @@ class _DirectoryPlayerCard extends StatelessWidget {
             player.tennisCategories.isNotEmpty
                 ? player.tennisCategories.first.categoryName
                 : null,
-          ].whereType<String>().join(' · '),
+          ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: AppTheme.brandTextMuted, fontSize: 12.5),
         ),
         trailing: recordText == null
-            ? const Icon(Icons.chevron_right)
-            : Text(
-                recordText,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelMedium
-                    ?.copyWith(fontWeight: FontWeight.w700)
-                    .tabular,
+            ? const Icon(Icons.chevron_right, color: AppTheme.brandTextMuted)
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTheme.brandSecondarySoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  recordText,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppTheme.brandSecondary,
+                    fontWeight: FontWeight.w800,
+                  ).tabular,
+                ),
               ),
         onTap: onTap,
       ),

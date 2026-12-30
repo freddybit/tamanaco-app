@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/tournament_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
+import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
 import '../../domain/models/portal_tournament.dart';
 import '../view_models/tournaments_view_model.dart';
@@ -54,8 +56,9 @@ class _TournamentsViewState extends State<TournamentsView> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Torneos'),
+      appBar: TamanacoAppBar(
+        title: 'Torneos',
+        subtitle: 'Tamanaco Asociación Deportiva',
         actions: <Widget>[
           if (isOnline)
             IconButton(
@@ -153,110 +156,197 @@ class _TournamentCard extends StatelessWidget {
       tertiaryColor: tournament.tertiaryColor,
     );
 
+    final statusLabel = switch (tournament.status) {
+      'OPEN' => 'Inscripción abierta',
+      'IN_PROGRESS' => 'En curso',
+      'COMPLETED' => 'Finalizado',
+      'DRAFT' => 'Borrador',
+      _ => tournament.status,
+    };
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(
-              width: 8,
-              height: 104,
-              color: palette.primary,
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            tournament.tourName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+            Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                TournamentBannerImage(
+                  bannerUrl: tournament.bannerUrl,
+                  palette: palette,
+                  height: 92,
+                ),
+                Positioned(
+                  left: 14,
+                  bottom: -22,
+                  child: TournamentLogoImage(
+                    logoUrl: tournament.logoUrl,
+                    size: 52,
+                    borderRadius: 14,
+                    borderColor: Colors.white,
+                  ),
+                ),
+                if (tournament.isEnrolled)
+                  Positioned(
+                    right: 12,
+                    top: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.brandSecondary,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            Icons.check_circle,
+                            size: 13,
+                            color: Colors.white,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.primary.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            tournament.modality,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: palette.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      <String?>[
-                        tournament.status,
-                        tournament.categoryName,
-                      ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(color: Colors.black54),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: <Widget>[
-                        const Icon(Icons.group_outlined, size: 16, color: Colors.black54),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${tournament.participantsCount} inscritos',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: Colors.black54)
-                              .tabular,
-                        ),
-                        if (tournament.isEnrolled) ...<Widget>[
-                          const Spacer(),
-                          Icon(Icons.check_circle, size: 16, color: palette.primary),
-                          const SizedBox(width: 4),
+                          SizedBox(width: 4),
                           Text(
                             'Inscrito',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelSmall
-                                ?.copyWith(
-                                  color: palette.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ],
-                      ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 30, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    tournament.tourName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.brandNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      _PillBadge(
+                        label: tournament.modality,
+                        bg: palette.primary.withValues(alpha: 0.12),
+                        fg: palette.primary,
+                      ),
+                      if (statusLabel.isNotEmpty)
+                        _PillBadge(
+                          label: statusLabel,
+                          bg: AppTheme.brandSubtle,
+                          fg: AppTheme.brandTextMain,
+                        ),
+                      if (tournament.categoryName != null &&
+                          tournament.categoryName!.isNotEmpty)
+                        _PillBadge(
+                          label: tournament.categoryName!,
+                          bg: palette.secondary.withValues(alpha: 0.12),
+                          fg: palette.secondary,
+                        ),
+                    ],
+                  ),
+                  if (tournament.myLabel != null &&
+                      tournament.myLabel!.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Participación: ${tournament.myLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.brandTextMain,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.group_outlined,
+                        size: 16,
+                        color: AppTheme.brandTextMuted,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${tournament.participantsCount} inscritos',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.brandTextMuted,
+                        ).tabular,
+                      ),
+                      const Spacer(),
+                      Text(
+                        'Ver torneo',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: palette.primary,
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: palette.primary,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Icon(Icons.chevron_right, color: Colors.black38),
-            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PillBadge extends StatelessWidget {
+  const _PillBadge({
+    required this.label,
+    required this.bg,
+    required this.fg,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );

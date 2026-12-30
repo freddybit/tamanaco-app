@@ -1,0 +1,593 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/network/api_exception.dart';
+import '../../../../core/network/connectivity_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/tournament_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
+import '../../../../core/widgets/async_state_view.dart';
+import '../../../../core/widgets/cache_banner.dart';
+import '../../domain/models/portal_tournament.dart';
+import '../view_models/tournaments_view_model.dart';
+
+/// Opens a scrollable bottom sheet displaying detailed tournament statistics for
+/// a specific participant (`GET /tournaments/portal/:tourKey/participants/:parKey/stats`).
+Future<void> showParticipantStatsSheet(
+  BuildContext context, {
+  required int tourKey,
+  required int partKey,
+  required String participantLabel,
+  List<PortalParticipantPlayer> players = const <PortalParticipantPlayer>[],
+  required TournamentTheme palette,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
+    builder: (_) => _ParticipantStatsSheet(
+      tourKey: tourKey,
+      partKey: partKey,
+      participantLabel: participantLabel,
+      initialPlayers: players,
+      palette: palette,
+    ),
+  );
+}
+
+class _ParticipantStatsSheet extends StatefulWidget {
+  const _ParticipantStatsSheet({
+    required this.tourKey,
+    required this.partKey,
+    required this.participantLabel,
+    required this.initialPlayers,
+    required this.palette,
+  });
+
+  final int tourKey;
+  final int partKey;
+  final String participantLabel;
+  final List<PortalParticipantPlayer> initialPlayers;
+  final TournamentTheme palette;
+
+  @override
+  State<_ParticipantStatsSheet> createState() => _ParticipantStatsSheetState();
+}
+
+class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
+  ViewStatus _status = ViewStatus.loading;
+  ParticipantTournamentStats? _stats;
+  bool _isFromCache = false;
+  DateTime? _cachedAt;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final vm = context.read<TournamentsViewModel?>();
+    if (vm == null) {
+      setState(() => _status = ViewStatus.empty);
+      return;
+    }
+
+    setState(() {
+      _status = ViewStatus.loading;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await vm.repository.fetchParticipantStats(
+        widget.tourKey,
+        widget.partKey,
+      );
+      if (!mounted) return;
+      setState(() {
+        _stats = result.stats;
+        _isFromCache = result.isFromCache;
+        _cachedAt = result.cachedAt;
+        _status = ViewStatus.success;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+        _status = ViewStatus.error;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'No se pudieron cargar las estadísticas del jugador.';
+        _status = ViewStatus.error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isOnline = context.watch<ConnectivityService?>()?.isOnline ?? true;
+    final stats = _stats;
+    final primary = widget.palette.primary;
+    final secondary = widget.palette.secondary;
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.78,
+      minChildSize: 0.45,
+      maxChildSize: 0.94,
+      builder: (context, scrollController) {
+        return Column(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(top: 10, bottom: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.brandBorder,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 10),
+              child: Row(
+                children: <Widget>[
+                  _ParticipantsAvatarStack(
+                    players: widget.initialPlayers,
+                    fallbackName: widget.participantLabel,
+                    ringColor: primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          stats?.label.isNotEmpty == true
+                              ? stats!.label
+                              : widget.participantLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.brandNavy,
+                          ),
+                        ),
+                        if (stats != null)
+                          Text(
+                            <String?>[
+                              stats.tourName,
+                              stats.modality,
+                              stats.categoryName,
+                            ]
+                                .whereType<String>()
+                                .where((s) => s.isNotEmpty)
+                                .join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.brandTextMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            CacheBanner(
+              isFromCache: _isFromCache,
+              isOnline: isOnline,
+              cachedAt: _cachedAt,
+              onRefresh: isOnline ? _load : null,
+            ),
+            Expanded(
+              child: AsyncStateView(
+                status: _status,
+                errorMessage: _errorMessage,
+                onRetry: _load,
+                child: stats == null
+                    ? const SizedBox.shrink()
+                    : ListView(
+                        controller: scrollController,
+                        padding: const EdgeInsets.all(16),
+                        children: <Widget>[
+                          if (stats.players.isNotEmpty ||
+                              stats.totals.byes > 0 ||
+                              stats.totals.pending > 0) ...<Widget>[
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: <Widget>[
+                                ...stats.players.map(
+                                  (pl) => Chip(
+                                    avatar: const Icon(
+                                      Icons.person_outline,
+                                      size: 14,
+                                      color: AppTheme.brandPrimary,
+                                    ),
+                                    label: Text(
+                                      pl.rankingPosition != null
+                                          ? '${pl.fullName} · #${pl.rankingPosition}'
+                                          : pl.fullName,
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                ),
+                                if (stats.totals.byes > 0)
+                                  Chip(
+                                    label: Text('${stats.totals.byes} BYE'),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                if (stats.totals.pending > 0)
+                                  Chip(
+                                    label: Text(
+                                      '${stats.totals.pending} pendiente(s)',
+                                    ),
+                                    backgroundColor: AppTheme.brandWarningSoft,
+                                    labelStyle: const TextStyle(
+                                      color: AppTheme.brandWarning,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          _EffectivenessBarCard(
+                            title: 'Partidos',
+                            pct: stats.totals.winPct,
+                            color: primary,
+                            statsLine:
+                                'PJ ${stats.totals.played} · PG ${stats.totals.won} · PP ${stats.totals.lost}',
+                          ),
+                          const SizedBox(height: 10),
+                          _EffectivenessBarCard(
+                            title: 'Sets',
+                            pct: stats.totals.setsWinPct,
+                            color: secondary,
+                            statsLine:
+                                'SJ ${stats.totals.setsPlayed} · SG ${stats.totals.setsWon} · SP ${stats.totals.setsLost} · Dif ${stats.totals.setsDiff >= 0 ? '+' : ''}${stats.totals.setsDiff}',
+                          ),
+                          const SizedBox(height: 10),
+                          _EffectivenessBarCard(
+                            title: 'Games',
+                            pct: stats.totals.gamesWinPct,
+                            color: AppTheme.brandNavy,
+                            statsLine:
+                                'GJ ${stats.totals.gamesPlayed} · GG ${stats.totals.gamesWon} · GP ${stats.totals.gamesLost} · Dif ${stats.totals.gamesDiff >= 0 ? '+' : ''}${stats.totals.gamesDiff}',
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: <Widget>[
+                              _MiniMetricBadge(
+                                label:
+                                    'WO: ${stats.totals.walkoverWins}-${stats.totals.walkoverLosses}',
+                              ),
+                              _MiniMetricBadge(
+                                label:
+                                    'Retiros: ${stats.totals.retiredWins}-${stats.totals.retiredLosses}',
+                              ),
+                              _MiniMetricBadge(
+                                label:
+                                    'TB: ${stats.totals.tiebreaksWon}-${stats.totals.tiebreaksLost}',
+                              ),
+                              if (stats.totals.superTiebreaksWon > 0 ||
+                                  stats.totals.superTiebreaksLost > 0)
+                                _MiniMetricBadge(
+                                  label:
+                                      'Super TB: ${stats.totals.superTiebreaksWon}-${stats.totals.superTiebreaksLost}',
+                                ),
+                              _MiniMetricBadge(
+                                label:
+                                    'Prom. games/PJ: ${stats.totals.avgGamesWonPerMatch.toStringAsFixed(1)} - ${stats.totals.avgGamesLostPerMatch.toStringAsFixed(1)}',
+                              ),
+                            ],
+                          ),
+                          if (stats.stages.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 18),
+                            const Text(
+                              'Desglose por fase',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.brandNavy,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ...stats.stages.map(
+                              (st) => Card(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Row(
+                                        children: <Widget>[
+                                          Expanded(
+                                            child: Text(
+                                              st.stageName,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                color: AppTheme.brandNavy,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            '${st.winPct.toStringAsFixed(1)}%',
+                                            style: TextStyle(
+                                              color: primary,
+                                              fontWeight: FontWeight.w800,
+                                            ).tabular,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'P: ${st.won}-${st.lost} · Sets: ${st.setsWon}-${st.setsLost} · Games: ${st.gamesWon}-${st.gamesLost}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppTheme.brandTextMuted,
+                                        ).tabular,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          Text(
+                            'Partidos en este torneo (${stats.matches.length})',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.brandNavy,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (stats.matches.isEmpty)
+                            const Card(
+                              child: Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(
+                                  child: Text(
+                                    'Aún no hay partidos disputados en este torneo.',
+                                    style: TextStyle(
+                                      color: AppTheme.brandTextMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            ...stats.matches.map((m) {
+                              final (badge, color) = switch (m.outcome) {
+                                'WIN' => ('Victoria', AppTheme.brandSecondary),
+                                'LOSS' => ('Derrota', AppTheme.brandDanger),
+                                'BYE' => ('BYE', AppTheme.brandTextMuted),
+                                _ => ('Pendiente', AppTheme.brandWarning),
+                              };
+                              final stagePrefix = m.parentStageName != null
+                                  ? '${m.parentStageName} · ${m.stageName}'
+                                  : m.stageName;
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: ListTile(
+                                  title: Text(
+                                    'vs ${m.opponentLabel}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.brandNavy,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '$stagePrefix · R${m.roundNumber}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: <Widget>[
+                                      Text(
+                                        badge,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: color,
+                                        ),
+                                      ),
+                                      Text(
+                                        m.scoreFormatted,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ).tabular,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ParticipantsAvatarStack extends StatelessWidget {
+  const _ParticipantsAvatarStack({
+    required this.players,
+    required this.fallbackName,
+    required this.ringColor,
+  });
+
+  final List<PortalParticipantPlayer> players;
+  final String fallbackName;
+  final Color ringColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (players.isEmpty) {
+      return PlayerAvatar(
+        name: fallbackName,
+        radius: 22,
+        ringColor: ringColor,
+      );
+    }
+    if (players.length == 1) {
+      return PlayerAvatar(
+        name: players.first.fullName,
+        photoUrl: players.first.photoUrl,
+        radius: 22,
+        ringColor: ringColor,
+      );
+    }
+    return SizedBox(
+      width: 62,
+      height: 44,
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            left: 0,
+            child: PlayerAvatar(
+              name: players[0].fullName,
+              photoUrl: players[0].photoUrl,
+              radius: 20,
+              ringColor: Colors.white,
+            ),
+          ),
+          Positioned(
+            left: 20,
+            child: PlayerAvatar(
+              name: players[1].fullName,
+              photoUrl: players[1].photoUrl,
+              radius: 20,
+              ringColor: ringColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EffectivenessBarCard extends StatelessWidget {
+  const _EffectivenessBarCard({
+    required this.title,
+    required this.pct,
+    required this.color,
+    required this.statsLine,
+  });
+
+  final String title;
+  final double pct;
+  final Color color;
+  final String statsLine;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = (pct / 100).clamp(0.0, 1.0);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.brandNavy,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '${pct.toStringAsFixed(1)}%',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ).tabular,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: clamped,
+                minHeight: 7,
+                backgroundColor: color.withValues(alpha: 0.14),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              statsLine,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.brandTextMuted,
+              ).tabular,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniMetricBadge extends StatelessWidget {
+  const _MiniMetricBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppTheme.brandSubtle,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.brandBorder),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.brandTextMain,
+        ).tabular,
+      ),
+    );
+  }
+}

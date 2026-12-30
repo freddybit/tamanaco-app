@@ -29,7 +29,19 @@ final class TournamentDetailResult {
   final DateTime? cachedAt;
 }
 
-/// Repository for portal tournaments with offline caching for court consultation.
+final class ParticipantStatsResult {
+  const ParticipantStatsResult({
+    required this.stats,
+    required this.isFromCache,
+    this.cachedAt,
+  });
+
+  final ParticipantTournamentStats stats;
+  final bool isFromCache;
+  final DateTime? cachedAt;
+}
+
+/// Repository for portal tournaments and participant stats with offline caching.
 final class TournamentsRepository {
   TournamentsRepository({
     required this._remoteService,
@@ -66,6 +78,33 @@ final class TournamentsRepository {
           if (decoded != null) {
             return TournamentDetailResult(
               detail: PortalTournamentDetail.fromJson(decoded),
+              isFromCache: true,
+              cachedAt: entry.cachedAt,
+            );
+          }
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<ParticipantStatsResult> fetchParticipantStats(
+    int tourKey,
+    int parKey,
+  ) async {
+    final cacheKey = 'portal_tour_${tourKey}_par_${parKey}_stats';
+    try {
+      final stats = await _remoteService.getParticipantStats(tourKey, parKey);
+      await _cacheStore.writeJson(cacheKey, stats.rawJson);
+      return ParticipantStatsResult(stats: stats, isFromCache: false);
+    } on ApiException catch (e) {
+      if (e.isTransient) {
+        final entry = await _cacheStore.readJson(cacheKey);
+        if (entry != null) {
+          final decoded = _safeDecodeMap(entry.payload);
+          if (decoded != null) {
+            return ParticipantStatsResult(
+              stats: ParticipantTournamentStats.fromJson(decoded),
               isFromCache: true,
               cachedAt: entry.cachedAt,
             );
