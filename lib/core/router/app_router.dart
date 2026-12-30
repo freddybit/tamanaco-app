@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/view_models/auth_view_model.dart';
 import '../../features/auth/presentation/views/login_view.dart';
 import '../../features/auth/presentation/views/splash_view.dart';
+import '../../features/directory/domain/models/directory_player.dart';
+import '../../features/directory/presentation/views/directory_player_detail_view.dart';
 import '../../features/directory/presentation/views/directory_view.dart';
 import '../../features/finances/presentation/views/account_view.dart';
 import '../../features/matches/presentation/views/pending_results_view.dart';
@@ -82,6 +84,20 @@ GoRouter createAppRouter({
               GoRoute(
                 path: AppRoutes.directory,
                 builder: (context, state) => const DirectoryView(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: ':id',
+                    builder: (context, state) {
+                      final id =
+                          int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+                      final extra = state.extra;
+                      return DirectoryPlayerDetailView(
+                        profileKey: id,
+                        initialPlayer: extra is DirectoryPlayer ? extra : null,
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),

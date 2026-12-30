@@ -9,6 +9,9 @@ import 'core/storage/secure_token_store.dart';
 import 'features/auth/data/repositories/auth_repository.dart';
 import 'features/auth/data/services/auth_remote_service.dart';
 import 'features/auth/presentation/view_models/auth_view_model.dart';
+import 'features/directory/data/repositories/directory_repository.dart';
+import 'features/directory/data/services/directory_remote_service.dart';
+import 'features/directory/presentation/view_models/directory_view_model.dart';
 import 'features/profile/data/repositories/profile_repository.dart';
 import 'features/profile/data/services/profile_remote_service.dart';
 import 'features/profile/presentation/view_models/profile_view_model.dart';
@@ -43,6 +46,12 @@ void main() {
   );
   profileViewModel = ProfileViewModel(repository: profileRepository);
 
+  final directoryRepository = DirectoryRepository(
+    remoteService: DirectoryRemoteService(dio: dioClient.dio),
+    cacheStore: cacheStore,
+  );
+  final directoryViewModel = DirectoryViewModel(repository: directoryRepository);
+
   runApp(
     MultiProvider(
       providers: [
@@ -54,6 +63,9 @@ void main() {
         ),
         ChangeNotifierProvider<AuthViewModel>.value(value: authViewModel),
         ChangeNotifierProvider<ProfileViewModel>.value(value: profileViewModel),
+        ChangeNotifierProvider<DirectoryViewModel>.value(
+          value: directoryViewModel,
+        ),
       ],
       child: const TamanacoApp(),
     ),
