@@ -12,6 +12,12 @@ import 'features/auth/presentation/view_models/auth_view_model.dart';
 import 'features/directory/data/repositories/directory_repository.dart';
 import 'features/directory/data/services/directory_remote_service.dart';
 import 'features/directory/presentation/view_models/directory_view_model.dart';
+import 'features/finances/data/repositories/finances_repository.dart';
+import 'features/finances/data/services/finances_remote_service.dart';
+import 'features/finances/presentation/view_models/finances_view_model.dart';
+import 'features/matches/data/repositories/matches_repository.dart';
+import 'features/matches/data/services/matches_remote_service.dart';
+import 'features/matches/presentation/view_models/matches_view_model.dart';
 import 'features/profile/data/repositories/profile_repository.dart';
 import 'features/profile/data/services/profile_remote_service.dart';
 import 'features/profile/presentation/view_models/profile_view_model.dart';
@@ -28,11 +34,15 @@ void main() {
 
   late final AuthViewModel authViewModel;
   late final ProfileViewModel profileViewModel;
+  late final MatchesViewModel matchesViewModel;
+  late final FinancesViewModel financesViewModel;
 
   final dioClient = DioClient(
     tokenStore: tokenStore,
     onUnauthorized: () {
       profileViewModel.clear();
+      matchesViewModel.clear();
+      financesViewModel.clear();
       authViewModel.handleUnauthorized();
     },
   );
@@ -43,24 +53,36 @@ void main() {
   );
   authViewModel = AuthViewModel(repository: authRepository)..restoreSession();
 
-  final profileRepository = ProfileRepository(
-    remoteService: ProfileRemoteService(dio: dioClient.dio),
-    cacheStore: cacheStore,
+  profileViewModel = ProfileViewModel(
+    repository: ProfileRepository(
+      remoteService: ProfileRemoteService(dio: dioClient.dio),
+      cacheStore: cacheStore,
+    ),
   );
-  profileViewModel = ProfileViewModel(repository: profileRepository);
-
-  final directoryRepository = DirectoryRepository(
-    remoteService: DirectoryRemoteService(dio: dioClient.dio),
-    cacheStore: cacheStore,
+  final directoryViewModel = DirectoryViewModel(
+    repository: DirectoryRepository(
+      remoteService: DirectoryRemoteService(dio: dioClient.dio),
+      cacheStore: cacheStore,
+    ),
   );
-  final directoryViewModel = DirectoryViewModel(repository: directoryRepository);
-
-  final tournamentsRepository = TournamentsRepository(
-    remoteService: TournamentsRemoteService(dio: dioClient.dio),
-    cacheStore: cacheStore,
+  final tournamentsViewModel = TournamentsViewModel(
+    repository: TournamentsRepository(
+      remoteService: TournamentsRemoteService(dio: dioClient.dio),
+      cacheStore: cacheStore,
+    ),
   );
-  final tournamentsViewModel =
-      TournamentsViewModel(repository: tournamentsRepository);
+  matchesViewModel = MatchesViewModel(
+    repository: MatchesRepository(
+      remoteService: MatchesRemoteService(dio: dioClient.dio),
+      cacheStore: cacheStore,
+    ),
+  );
+  financesViewModel = FinancesViewModel(
+    repository: FinancesRepository(
+      remoteService: FinancesRemoteService(dio: dioClient.dio),
+      cacheStore: cacheStore,
+    ),
+  );
 
   runApp(
     MultiProvider(
@@ -78,6 +100,10 @@ void main() {
         ),
         ChangeNotifierProvider<TournamentsViewModel>.value(
           value: tournamentsViewModel,
+        ),
+        ChangeNotifierProvider<MatchesViewModel>.value(value: matchesViewModel),
+        ChangeNotifierProvider<FinancesViewModel>.value(
+          value: financesViewModel,
         ),
       ],
       child: const TamanacoApp(),

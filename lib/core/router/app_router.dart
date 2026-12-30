@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../features/auth/presentation/view_models/auth_view_model.dart';
 import '../../features/auth/presentation/views/login_view.dart';
@@ -7,6 +8,7 @@ import '../../features/directory/domain/models/directory_player.dart';
 import '../../features/directory/presentation/views/directory_player_detail_view.dart';
 import '../../features/directory/presentation/views/directory_view.dart';
 import '../../features/finances/presentation/views/account_view.dart';
+import '../../features/matches/presentation/view_models/matches_view_model.dart';
 import '../../features/matches/presentation/views/pending_results_view.dart';
 import '../../features/profile/presentation/views/profile_view.dart';
 import '../../features/tournaments/domain/models/portal_tournament.dart';
@@ -62,7 +64,12 @@ GoRouter createAppRouter({
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return MainShellView(navigationShell: navigationShell);
+          final pendingCount =
+              context.watch<MatchesViewModel?>()?.totalActionable ?? 0;
+          return MainShellView(
+            navigationShell: navigationShell,
+            pendingResultsCount: pendingCount,
+          );
         },
         branches: <StatefulShellBranch>[
           StatefulShellBranch(

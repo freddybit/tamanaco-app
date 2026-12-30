@@ -138,9 +138,9 @@ flutter run --dart-define=API_BASE_URL=https://<tu-dominio-api>
 
 ## Roadmap inicial
 
-- [ ] **Fase 1 — Core del Jugador:** arquitectura base, autenticación JWT, perfil deportivo, directorio, estado de cuenta solo lectura, torneos y partidos propios.
-- [ ] **Fase 2 — Resiliencia en cancha (Offline-first parcial):** caché local para lectura offline de horarios, tablas, llaves y últimos resultados consultados, con indicador visual de estado de conexión.
-- [ ] **Fase 3 — Experiencia enriquecida:** mejora de compartición de flyers desde el dispositivo, optimización de rendimiento y pruebas automatizadas (unitarias y de widgets).
+- [x] **Fase 1 — Core del Jugador:** arquitectura base (MVVM modular), autenticación JWT, perfil deportivo, directorio, estado de cuenta solo lectura, torneos y partidos propios.
+- [x] **Fase 2 — Resiliencia en cancha (Offline-first parcial):** caché local para lectura offline de perfil, directorio, torneos, pendientes y cuenta, con indicador visual (`CacheBanner`) y `OfflineGuard`.
+- [x] **Fase 3 — Experiencia enriquecida (base):** compartición nativa de flyers PNG `9:16` propios (`RepaintBoundary` + `share_plus`) y pruebas unitarias/de widgets de todos los módulos.
 - [ ] **Fase 4 — Expansión operativa:** evaluación e incorporación selectiva de vistas rápidas para **Staff y Administradores** (por ejemplo, consulta y resolución ágil de disputas en cancha).
 
 ---
