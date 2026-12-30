@@ -114,6 +114,13 @@ class _MatchFlyerViewState extends State<MatchFlyerView> {
                           children: <Widget>[
                             Column(
                               children: <Widget>[
+                                Image.asset(
+                                  'assets/images/tamanaco_logo.png',
+                                  width: 72,
+                                  fit: BoxFit.contain,
+                                  semanticLabel: 'Logo Tamanaco',
+                                ),
+                                const SizedBox(height: 8),
                                 Text(
                                   'TAMANACO TENNIS',
                                   style: TextStyle(

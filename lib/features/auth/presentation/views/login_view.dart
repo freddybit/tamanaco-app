@@ -62,7 +62,14 @@ class _LoginViewState extends State<LoginView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        Icon(Icons.sports_tennis, size: 52, color: scheme.primary),
+                        Center(
+                          child: Image.asset(
+                            'assets/images/tamanaco_logo.png',
+                            width: 132,
+                            fit: BoxFit.contain,
+                            semanticLabel: 'Logo Tamanaco Asociación Deportiva',
+                          ),
+                        ),
                         const SizedBox(height: 12),
                         Text(
                           'Tamanaco Tennis',

@@ -7,14 +7,18 @@ class SplashView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Icons.sports_tennis, size: 52, color: scheme.primary),
+              Image.asset(
+                'assets/images/tamanaco_logo.png',
+                width: 140,
+                fit: BoxFit.contain,
+                semanticLabel: 'Logo Tamanaco Asociación Deportiva',
+              ),
               const SizedBox(height: 16),
               Text(
                 'Tamanaco Tennis',
