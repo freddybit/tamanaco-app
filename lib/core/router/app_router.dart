@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/presentation/view_models/auth_view_model.dart';
 import '../../features/auth/presentation/views/login_view.dart';
+import '../../features/auth/presentation/views/splash_view.dart';
 import '../../features/directory/presentation/views/directory_view.dart';
 import '../../features/finances/presentation/views/account_view.dart';
 import '../../features/matches/presentation/views/pending_results_view.dart';
@@ -13,6 +14,7 @@ import '../widgets/main_shell_view.dart';
 final class AppRoutes {
   const AppRoutes._();
 
+  static const String splash = '/splash';
   static const String login = '/auth/login';
   static const String tournaments = '/portal/tournaments';
   static const String pendingResults = '/portal/pending-results';
@@ -22,15 +24,34 @@ final class AppRoutes {
 }
 
 GoRouter createAppRouter({
+  AuthViewModel? authViewModel,
   String initialLocation = AppRoutes.tournaments,
-  Listenable? refreshListenable,
-  GoRouterRedirect? redirect,
 }) {
   return GoRouter(
-    initialLocation: initialLocation,
-    refreshListenable: refreshListenable,
-    redirect: redirect,
+    initialLocation: authViewModel == null ? initialLocation : AppRoutes.splash,
+    refreshListenable: authViewModel,
+    redirect: authViewModel == null
+        ? null
+        : (context, state) {
+            final loc = state.matchedLocation;
+            final status = authViewModel.status;
+
+            if (status == AuthStatus.initializing) {
+              return loc == AppRoutes.splash ? null : AppRoutes.splash;
+            }
+            if (status == AuthStatus.unauthenticated) {
+              return loc == AppRoutes.login ? null : AppRoutes.login;
+            }
+            if (loc == AppRoutes.login || loc == AppRoutes.splash) {
+              return AppRoutes.tournaments;
+            }
+            return null;
+          },
     routes: <RouteBase>[
+      GoRoute(
+        path: AppRoutes.splash,
+        builder: (context, state) => const SplashView(),
+      ),
       GoRoute(
         path: AppRoutes.login,
         builder: (context, state) => const LoginView(),
