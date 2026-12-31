@@ -187,4 +187,25 @@ void main() {
     expect(viewModel.status, AuthStatus.unauthenticated);
     expect(viewModel.currentUser, isNull);
   });
+
+  test('logout runs onBeforeLogout while JWT is still available in TokenStore', () async {
+    String? tokenSeenDuringHook;
+    final vmWithHook = AuthViewModel(
+      repository: AuthRepository(
+        remoteService: remote,
+        tokenStore: tokenStore,
+        cacheStore: cacheStore,
+      ),
+      onBeforeLogout: () async {
+        tokenSeenDuringHook = await tokenStore.readToken();
+      },
+    );
+    tokenStore.token = 'jwt-active-during-hook';
+
+    await vmWithHook.logout();
+
+    expect(tokenSeenDuringHook, 'jwt-active-during-hook');
+    expect(tokenStore.token, isNull);
+    expect(vmWithHook.status, AuthStatus.unauthenticated);
+  });
 }
