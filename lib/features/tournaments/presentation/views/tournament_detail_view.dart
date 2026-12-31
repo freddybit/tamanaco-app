@@ -11,6 +11,7 @@ import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
 import '../../../../core/widgets/offline_guard.dart';
 import '../../../../core/widgets/shimmer_skeleton.dart';
+import '../../../matches/domain/models/match_flyer_data.dart';
 import '../../../matches/domain/models/pending_results.dart';
 import '../../../matches/presentation/view_models/matches_view_model.dart';
 import '../../../matches/presentation/views/match_flyer_view.dart';
@@ -200,6 +201,8 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                         _MyMatchesTab(
                           tournament: detail.tournament,
                           matches: detail.myMatches,
+                          participations: detail.participations,
+                          stages: detail.stages,
                           isOnline: isOnline,
                           palette: palette,
                           onReload: _load,
@@ -1507,6 +1510,8 @@ class _MyMatchesTab extends StatelessWidget {
   const _MyMatchesTab({
     required this.tournament,
     required this.matches,
+    required this.participations,
+    required this.stages,
     required this.isOnline,
     required this.palette,
     required this.onReload,
@@ -1514,6 +1519,8 @@ class _MyMatchesTab extends StatelessWidget {
 
   final PortalTournamentSummary tournament;
   final List<PortalStageMatch> matches;
+  final List<PortalParticipant> participations;
+  final List<PortalStageSummary> stages;
   final bool isOnline;
   final TournamentTheme palette;
   final Future<void> Function() onReload;
@@ -1543,10 +1550,7 @@ class _MyMatchesTab extends StatelessWidget {
         final match = matches[index];
         final actions = match.actions;
         final proposal = match.activeProposal;
-        final canOpenFlyer = !match.isBye &&
-            match.hasBothSlots &&
-            (match.scoreLabel?.isNotEmpty == true ||
-                proposal?.scoreFormatted?.isNotEmpty == true);
+        final canOpenFlyer = !match.isBye && match.hasBothSlots;
 
         final statusBadge = _proposalBadge(proposal, actions, isDark);
 
@@ -1720,18 +1724,64 @@ class _MyMatchesTab extends StatelessWidget {
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
                       onPressed: () {
+                        final effectiveStatus =
+                            match.status.toUpperCase() == 'PENDING' &&
+                                    proposal?.proposedStatus != null
+                                ? proposal!.proposedStatus!
+                                : match.status;
+                        final effectiveSets = match.sets.isNotEmpty
+                            ? match.sets
+                            : (proposal?.proposedSets ??
+                                const <SetScoreInput>[]);
+                        final slot1Winner =
+                            match.winnerParticipationKey != null
+                                ? match.winnerParticipationKey ==
+                                    match.slot1ParticipationKey
+                                : proposal?.winnerSlot == 1;
+                        final slot2Winner =
+                            match.winnerParticipationKey != null
+                                ? match.winnerParticipationKey ==
+                                    match.slot2ParticipationKey
+                                : proposal?.winnerSlot == 2;
+
+                        final flyerData = buildMatchFlyerData(
+                          tourName: tournament.tourName,
+                          modality: tournament.modality,
+                          logoUrl: tournament.logoUrl,
+                          sponsorImageUrl: tournament.sponsorImageUrl,
+                          primaryColor: tournament.primaryColor,
+                          secondaryColor: tournament.secondaryColor,
+                          tertiaryColor: tournament.tertiaryColor,
+                          categoryName: tournament.categoryName,
+                          stageKey: match.stageKey,
+                          stageName: match.stageName,
+                          stageFormat: match.stageFormat,
+                          roundNumber: match.roundNumber,
+                          stages: stages,
+                          participations: participations,
+                          status: effectiveStatus,
+                          isWalkover: match.isWalkover ||
+                              effectiveStatus.toUpperCase() == 'WALKOVER',
+                          isRetired: match.isRetired ||
+                              effectiveStatus.toUpperCase() == 'RETIRED',
+                          slot1ParticipationKey: match.slot1ParticipationKey,
+                          slot2ParticipationKey: match.slot2ParticipationKey,
+                          slot1Label: match.sideALabel,
+                          slot2Label: match.sideBLabel,
+                          slot1SeedNumber: match.slot1SeedNumber,
+                          slot2SeedNumber: match.slot2SeedNumber,
+                          slot1IsWinner: slot1Winner,
+                          slot2IsWinner: slot2Winner,
+                          sets: effectiveSets,
+                          fallbackScoreLabel:
+                              match.scoreLabel ?? proposal?.scoreFormatted,
+                          scheduledAt: match.scheduledAt,
+                          pitchName: match.pitchName,
+                        );
+
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => MatchFlyerView(
-                              tourName: tournament.tourName,
-                              stageName: match.stageName ?? '',
-                              modality: tournament.modality,
-                              sideALabel: match.sideALabel,
-                              sideBLabel: match.sideBLabel,
-                              scoreLabel: match.scoreLabel ??
-                                  proposal?.scoreFormatted ??
-                                  '',
-                            ),
+                            builder: (_) => MatchFlyerView(data: flyerData),
                           ),
                         );
                       },

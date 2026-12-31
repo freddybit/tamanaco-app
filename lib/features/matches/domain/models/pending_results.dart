@@ -254,14 +254,24 @@ final class UpcomingMatchItem {
     required this.modality,
     this.primaryColor,
     this.secondaryColor,
+    this.tertiaryColor,
     this.logoUrl,
+    this.sponsorImageUrl,
+    this.categoryName,
+    this.stageKey,
     required this.stageName,
+    this.stageFormat,
+    this.stageMaxRound,
     required this.roundNumber,
     required this.matchKey,
     required this.status,
     required this.mySlot,
+    this.slot1ParticipationKey,
+    this.slot2ParticipationKey,
     required this.slot1Label,
     required this.slot2Label,
+    this.slot1SeedNumber,
+    this.slot2SeedNumber,
     this.scheduledAt,
     this.pitchName,
     required this.hasBothSlots,
@@ -272,14 +282,24 @@ final class UpcomingMatchItem {
   final String modality;
   final String? primaryColor;
   final String? secondaryColor;
+  final String? tertiaryColor;
   final String? logoUrl;
+  final String? sponsorImageUrl;
+  final String? categoryName;
+  final int? stageKey;
   final String stageName;
+  final String? stageFormat;
+  final int? stageMaxRound;
   final int roundNumber;
   final int matchKey;
   final String status;
   final int mySlot;
+  final int? slot1ParticipationKey;
+  final int? slot2ParticipationKey;
   final String slot1Label;
   final String slot2Label;
+  final int? slot1SeedNumber;
+  final int? slot2SeedNumber;
   final String? scheduledAt;
   final String? pitchName;
   final bool hasBothSlots;
@@ -291,14 +311,24 @@ final class UpcomingMatchItem {
       modality: jsonString(json['modality'], 'SINGLES'),
       primaryColor: jsonNullableString(json['primaryColor']),
       secondaryColor: jsonNullableString(json['secondaryColor']),
+      tertiaryColor: jsonNullableString(json['tertiaryColor']),
       logoUrl: jsonNullableString(json['logoUrl']),
+      sponsorImageUrl: jsonNullableString(json['sponsorImageUrl']),
+      categoryName: jsonNullableString(json['categoryName']),
+      stageKey: jsonNullableInt(json['stageKey']),
       stageName: jsonString(json['stageName'], 'Fase'),
+      stageFormat: jsonNullableString(json['stageFormat']),
+      stageMaxRound: jsonNullableInt(json['stageMaxRound']),
       roundNumber: jsonInt(json['roundNumber'], 1),
       matchKey: jsonInt(json['matchKey']),
       status: jsonString(json['status'], 'PENDING'),
       mySlot: jsonInt(json['mySlot'], 1),
+      slot1ParticipationKey: jsonNullableInt(json['slot1ParticipationKey']),
+      slot2ParticipationKey: jsonNullableInt(json['slot2ParticipationKey']),
       slot1Label: jsonString(json['slot1Label'], 'Por definir'),
       slot2Label: jsonString(json['slot2Label'], 'Por definir'),
+      slot1SeedNumber: jsonNullableInt(json['slot1SeedNumber']),
+      slot2SeedNumber: jsonNullableInt(json['slot2SeedNumber']),
       scheduledAt: jsonNullableString(json['scheduledAt']),
       pitchName: jsonNullableString(json['pitchName']),
       hasBothSlots: jsonBool(json['hasBothSlots']),
@@ -311,14 +341,24 @@ final class UpcomingMatchItem {
         'modality': modality,
         'primaryColor': primaryColor,
         'secondaryColor': secondaryColor,
+        'tertiaryColor': tertiaryColor,
         'logoUrl': logoUrl,
+        'sponsorImageUrl': sponsorImageUrl,
+        'categoryName': categoryName,
+        'stageKey': stageKey,
         'stageName': stageName,
+        'stageFormat': stageFormat,
+        'stageMaxRound': stageMaxRound,
         'roundNumber': roundNumber,
         'matchKey': matchKey,
         'status': status,
         'mySlot': mySlot,
+        'slot1ParticipationKey': slot1ParticipationKey,
+        'slot2ParticipationKey': slot2ParticipationKey,
         'slot1Label': slot1Label,
         'slot2Label': slot2Label,
+        'slot1SeedNumber': slot1SeedNumber,
+        'slot2SeedNumber': slot2SeedNumber,
         'scheduledAt': scheduledAt,
         'pitchName': pitchName,
         'hasBothSlots': hasBothSlots,
@@ -339,12 +379,41 @@ final class UpcomingMatchItem {
       final modality = jsonString(tour['modality'], 'SINGLES');
       final primaryColor = jsonNullableString(tour['primaryColor']);
       final secondaryColor = jsonNullableString(tour['secondaryColor']);
+      final tertiaryColor = jsonNullableString(tour['tertiaryColor']);
       final logoUrl = jsonNullableString(tour['logoUrl']) ??
           jsonNullableString(tour['logo']);
+      final sponsorImageUrl = jsonNullableString(tour['sponsorImageUrl']) ??
+          jsonNullableString(tour['sponsorImage']);
+      final categoryName = jsonNullableString(tour['categoryName']);
 
-      for (final stage in jsonMapList(tour['stages'])) {
+      final rawStages = jsonMapList(tour['stages']);
+      final stageByKey = <int, Map<String, Object?>>{
+        for (final st in rawStages)
+          if (jsonNullableInt(st['tournamentStageKey'] ?? st['stageKey']) !=
+              null)
+            jsonInt(st['tournamentStageKey'] ?? st['stageKey']): st,
+      };
+
+      for (final stage in rawStages) {
+        final stageKey =
+            jsonNullableInt(stage['tournamentStageKey'] ?? stage['stageKey']);
         final stageName = jsonString(stage['stageName'], 'Fase');
-        for (final match in jsonMapList(stage['matches'])) {
+        final parentStageKey = jsonNullableInt(stage['parentStageKey']);
+        final parentStage =
+            parentStageKey != null ? stageByKey[parentStageKey] : null;
+        final effectiveFormat = jsonNullableString(parentStage?['format']) ??
+            jsonNullableString(stage['format']);
+
+        final rawMatches = jsonMapList(stage['matches']);
+        int? maxRound;
+        for (final m in rawMatches) {
+          final r = jsonNullableInt(m['roundNumber']);
+          if (r != null && (maxRound == null || r > maxRound)) {
+            maxRound = r;
+          }
+        }
+
+        for (final match in rawMatches) {
           if (jsonBool(match['isBye'])) continue;
 
           final status = jsonString(match['status']).toUpperCase();
@@ -377,12 +446,20 @@ final class UpcomingMatchItem {
               modality: modality,
               primaryColor: primaryColor,
               secondaryColor: secondaryColor,
+              tertiaryColor: tertiaryColor,
               logoUrl: logoUrl,
+              sponsorImageUrl: sponsorImageUrl,
+              categoryName: categoryName,
+              stageKey: stageKey,
               stageName: stageName,
+              stageFormat: effectiveFormat,
+              stageMaxRound: maxRound,
               roundNumber: jsonInt(match['roundNumber'], 1),
               matchKey: jsonInt(match['matchKey']),
               status: status,
               mySlot: mySlot,
+              slot1ParticipationKey: s1Key,
+              slot2ParticipationKey: s2Key,
               slot1Label: jsonString(
                 slot1?['label'] ?? slot1?['participationLabel'],
                 'Por definir',
@@ -391,6 +468,8 @@ final class UpcomingMatchItem {
                 slot2?['label'] ?? slot2?['participationLabel'],
                 'Por definir',
               ),
+              slot1SeedNumber: jsonNullableInt(slot1?['seedNumber']),
+              slot2SeedNumber: jsonNullableInt(slot2?['seedNumber']),
               scheduledAt: jsonNullableString(match['scheduledAt']),
               pitchName: jsonNullableString(match['pitchName']),
               hasBothSlots: s1Key != null && s2Key != null,

@@ -346,12 +346,18 @@ final class PortalStageMatch {
     required this.sideALabel,
     required this.sideBLabel,
     this.scoreLabel,
+    this.stageKey,
     this.stageName,
+    this.stageFormat,
     this.scheduledAt,
     this.pitchName,
     this.isBye = false,
+    this.isWalkover = false,
+    this.isRetired = false,
     this.slot1ParticipationKey,
     this.slot2ParticipationKey,
+    this.slot1SeedNumber,
+    this.slot2SeedNumber,
     this.winnerParticipationKey,
     this.mySlot,
     this.activeProposal,
@@ -365,12 +371,18 @@ final class PortalStageMatch {
   final String sideALabel;
   final String sideBLabel;
   final String? scoreLabel;
+  final int? stageKey;
   final String? stageName;
+  final String? stageFormat;
   final String? scheduledAt;
   final String? pitchName;
   final bool isBye;
+  final bool isWalkover;
+  final bool isRetired;
   final int? slot1ParticipationKey;
   final int? slot2ParticipationKey;
+  final int? slot1SeedNumber;
+  final int? slot2SeedNumber;
   final int? winnerParticipationKey;
   final int? mySlot;
   final MatchProposalSummary? activeProposal;
@@ -424,12 +436,18 @@ final class PortalStageMatch {
       sideALabel: a,
       sideBLabel: b,
       scoreLabel: score,
+      stageKey: jsonNullableInt(json['stageKey'] ?? json['tournamentStageKey']),
       stageName: jsonNullableString(json['stageName']),
+      stageFormat: jsonNullableString(json['stageFormat']),
       scheduledAt: jsonNullableString(json['scheduledAt']),
       pitchName: jsonNullableString(json['pitchName']),
       isBye: jsonBool(json['isBye']),
+      isWalkover: jsonBool(json['isWalkover']),
+      isRetired: jsonBool(json['isRetired']),
       slot1ParticipationKey: jsonNullableInt(slot1?['participationKey']),
       slot2ParticipationKey: jsonNullableInt(slot2?['participationKey']),
+      slot1SeedNumber: jsonNullableInt(slot1?['seedNumber']),
+      slot2SeedNumber: jsonNullableInt(slot2?['seedNumber']),
       winnerParticipationKey: jsonNullableInt(json['winnerParticipationKey']),
       mySlot: jsonNullableInt(json['mySlot']),
       activeProposal: activeProposalRaw != null

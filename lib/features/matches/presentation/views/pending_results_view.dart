@@ -14,6 +14,7 @@ import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
 import '../../../auth/presentation/view_models/auth_view_model.dart';
+import '../../domain/models/match_flyer_data.dart';
 import '../../domain/models/pending_results.dart';
 import '../view_models/matches_view_model.dart';
 import 'match_flyer_view.dart';
@@ -249,6 +250,9 @@ class _PendingResultsViewState extends State<PendingResultsView>
           onReport: heroMatch.hasBothSlots
               ? () => _reportUpcoming(context, vm, heroMatch)
               : null,
+          onOpenFlyer: heroMatch.hasBothSlots
+              ? () => _openUpcomingFlyer(context, heroMatch)
+              : null,
         ),
         if (remaining.isNotEmpty) ...<Widget>[
           const SizedBox(height: 14),
@@ -265,10 +269,50 @@ class _PendingResultsViewState extends State<PendingResultsView>
               onReport: item.hasBothSlots
                   ? () => _reportUpcoming(context, vm, item)
                   : null,
+              onOpenFlyer: item.hasBothSlots
+                  ? () => _openUpcomingFlyer(context, item)
+                  : null,
             ),
           ),
         ],
       ],
+    );
+  }
+
+  void _openUpcomingFlyer(BuildContext context, UpcomingMatchItem item) {
+    final data = buildMatchFlyerData(
+      tourName: item.tourName,
+      modality: item.modality,
+      logoUrl: item.logoUrl,
+      sponsorImageUrl: item.sponsorImageUrl,
+      primaryColor: item.primaryColor,
+      secondaryColor: item.secondaryColor,
+      tertiaryColor: item.tertiaryColor,
+      categoryName: item.categoryName,
+      stageKey: item.stageKey,
+      stageName: item.stageName,
+      stageFormat: item.stageFormat,
+      roundNumber: item.roundNumber,
+      stageMaxRound: item.stageMaxRound,
+      status: item.status,
+      slot1ParticipationKey: item.slot1ParticipationKey,
+      slot2ParticipationKey: item.slot2ParticipationKey,
+      slot1Label: item.slot1Label,
+      slot2Label: item.slot2Label,
+      slot1SeedNumber: item.slot1SeedNumber,
+      slot2SeedNumber: item.slot2SeedNumber,
+      scheduledAt: item.scheduledAt,
+      pitchName: item.pitchName,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MatchFlyerView(
+          data: data,
+          tourKey: item.tourKey,
+          matchKey: item.matchKey,
+          hydrateFromTournamentDetail: true,
+        ),
+      ),
     );
   }
 
@@ -495,6 +539,7 @@ class _NextMatchHeroCard extends StatelessWidget {
     required this.isBusy,
     required this.onOpenTournament,
     this.onReport,
+    this.onOpenFlyer,
   });
 
   final UpcomingMatchItem item;
@@ -502,6 +547,7 @@ class _NextMatchHeroCard extends StatelessWidget {
   final bool isBusy;
   final VoidCallback onOpenTournament;
   final VoidCallback? onReport;
+  final VoidCallback? onOpenFlyer;
 
   @override
   Widget build(BuildContext context) {
@@ -703,6 +749,20 @@ class _NextMatchHeroCard extends StatelessWidget {
                     ],
                   ],
                 ),
+                if (onOpenFlyer != null) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: onOpenFlyer,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.image_outlined, size: 18),
+                      label: const Text('Flyer 9:16'),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -729,6 +789,7 @@ class _UpcomingMatchCard extends StatelessWidget {
     required this.isBusy,
     required this.onTap,
     this.onReport,
+    this.onOpenFlyer,
   });
 
   final UpcomingMatchItem item;
@@ -736,6 +797,7 @@ class _UpcomingMatchCard extends StatelessWidget {
   final bool isBusy;
   final VoidCallback onTap;
   final VoidCallback? onReport;
+  final VoidCallback? onOpenFlyer;
 
   @override
   Widget build(BuildContext context) {
@@ -881,17 +943,35 @@ class _UpcomingMatchCard extends StatelessWidget {
                         ],
                       ),
                     ],
-                    if (onReport != null) ...<Widget>[
+                    if (onReport != null || onOpenFlyer != null) ...<Widget>[
                       const SizedBox(height: 10),
-                      OfflineGuard(
-                        isOnline: isOnline,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: OutlinedButton.icon(
-                            onPressed: isBusy ? null : onReport,
-                            icon: const Icon(Icons.edit_note_rounded, size: 18),
-                            label: const Text('Reportar'),
-                          ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: <Widget>[
+                            if (onOpenFlyer != null)
+                              TextButton.icon(
+                                onPressed: onOpenFlyer,
+                                icon:
+                                    const Icon(Icons.image_outlined, size: 18),
+                                label: const Text('Flyer 9:16'),
+                              ),
+                            if (onReport != null)
+                              OfflineGuard(
+                                isOnline: isOnline,
+                                child: OutlinedButton.icon(
+                                  onPressed: isBusy ? null : onReport,
+                                  icon: const Icon(
+                                    Icons.edit_note_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Reportar'),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -1062,15 +1142,30 @@ class _ProposalCard extends StatelessWidget {
               alignment: Alignment.centerRight,
               child: TextButton.icon(
                 onPressed: () {
+                  final effectiveStatus =
+                      item.proposal.proposedStatus ?? item.matchStatus;
+                  final data = buildMatchFlyerData(
+                    tourName: item.tourName,
+                    modality: item.modality,
+                    stageName: item.stageName,
+                    roundNumber: item.roundNumber,
+                    status: effectiveStatus,
+                    isWalkover: effectiveStatus.toUpperCase() == 'WALKOVER',
+                    isRetired: effectiveStatus.toUpperCase() == 'RETIRED',
+                    slot1Label: item.slot1Label,
+                    slot2Label: item.slot2Label,
+                    slot1IsWinner: item.proposal.winnerSlot == 1,
+                    slot2IsWinner: item.proposal.winnerSlot == 2,
+                    sets: item.proposal.proposedSets,
+                    fallbackScoreLabel: score,
+                  );
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => MatchFlyerView(
-                        tourName: item.tourName,
-                        stageName: item.stageName,
-                        modality: item.modality,
-                        sideALabel: item.slot1Label,
-                        sideBLabel: item.slot2Label,
-                        scoreLabel: score,
+                        data: data,
+                        tourKey: item.tourKey,
+                        matchKey: item.matchKey,
+                        hydrateFromTournamentDetail: true,
                       ),
                     ),
                   );
