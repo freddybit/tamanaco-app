@@ -255,4 +255,27 @@ void main() {
     expect(await cacheStore.readJson('profile_me'), isNull);
     expect(viewModel.profile, isNull);
   });
+
+  test('PlayerProfile.ageAt calculates completed years correctly', () {
+    const withBirthday = PlayerProfile(
+      profileKey: 1,
+      firstName: 'Carlos',
+      firstLastname: 'Pérez',
+      birthday: '1995-05-15T00:00:00.000Z',
+      sex: 'Masculino',
+      isActive: true,
+    );
+    expect(withBirthday.ageAt(DateTime(2026, 5, 14)), 30);
+    expect(withBirthday.ageAt(DateTime(2026, 5, 15)), 31);
+    expect(withBirthday.ageAt(DateTime(2026, 12, 30)), 31);
+
+    const withoutBirthday = PlayerProfile(
+      profileKey: 2,
+      firstName: 'Ana',
+      firstLastname: 'López',
+      sex: 'Femenino',
+      isActive: true,
+    );
+    expect(withoutBirthday.ageAt(DateTime(2026, 12, 30)), isNull);
+  });
 }

@@ -1,14 +1,21 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tamanaco_app/app.dart';
+import 'package:tamanaco_app/core/storage/local_cache_store.dart';
 import 'package:tamanaco_app/core/theme/app_theme.dart';
 import 'package:tamanaco_app/core/theme/theme_controller.dart';
 import 'package:tamanaco_app/core/widgets/async_state_view.dart';
 import 'package:tamanaco_app/core/widgets/cache_banner.dart';
 import 'package:tamanaco_app/core/widgets/offline_guard.dart';
 import 'package:tamanaco_app/core/widgets/shimmer_skeleton.dart';
+import 'package:tamanaco_app/features/matches/data/repositories/matches_repository.dart';
+import 'package:tamanaco_app/features/matches/data/services/matches_remote_service.dart';
+import 'package:tamanaco_app/features/matches/domain/models/pending_results.dart';
+import 'package:tamanaco_app/features/matches/presentation/view_models/matches_view_model.dart';
+import 'package:tamanaco_app/features/matches/presentation/views/pending_results_view.dart';
 import 'package:tamanaco_app/features/notifications/data/repositories/notifications_repository.dart';
 import 'package:tamanaco_app/features/notifications/data/services/local_notification_service.dart';
 import 'package:tamanaco_app/features/notifications/domain/models/notification_models.dart';
@@ -60,6 +67,32 @@ final class _TestNotificationGateway implements NotificationGateway {
   }
 }
 
+final class _EmptyCacheStore implements LocalCacheStore {
+  @override
+  Future<void> clearAll() async {}
+
+  @override
+  Future<CacheEntry?> readJson(String key) async => null;
+
+  @override
+  Future<void> remove(String key) async {}
+
+  @override
+  Future<void> writeJson(String key, Object jsonValue) async {}
+}
+
+final class _EmptyMatchesRemoteService extends MatchesRemoteService {
+  _EmptyMatchesRemoteService() : super(dio: Dio());
+
+  @override
+  Future<PendingResultsPayload> getPendingResults() async =>
+      const PendingResultsPayload.empty();
+
+  @override
+  Future<List<Map<String, Object?>>> getMyTournamentsRaw() async =>
+      const <Map<String, Object?>>[];
+}
+
 void main() {
   testWidgets('renders 4-tab player shell in light mode without Cuenta tab',
       (tester) async {
@@ -69,7 +102,7 @@ void main() {
     expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(find.text('Torneos'), findsWidgets);
     expect(find.text('Partidos'), findsOneWidget);
-    expect(find.text('Directorio'), findsOneWidget);
+    expect(find.text('Jugadores'), findsOneWidget);
     expect(find.text('Perfil'), findsOneWidget);
     expect(find.text('Cuenta'), findsNothing);
 
@@ -100,7 +133,36 @@ void main() {
     await tester.tap(find.text('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('Apariencia'), findsOneWidget);
+    expect(find.text('Claro'), findsOneWidget);
     expect(find.text('Oscuro'), findsOneWidget);
+    expect(find.text('Sistema'), findsOneWidget);
+  });
+
+  testWidgets('PendingResultsView does not crash in loading or empty state',
+      (tester) async {
+    final vm = MatchesViewModel(
+      repository: MatchesRepository(
+        remoteService: _EmptyMatchesRemoteService(),
+        cacheStore: _EmptyCacheStore(),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MatchesViewModel>.value(
+        value: vm,
+        child: const MaterialApp(
+          home: PendingResultsView(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ShimmerSkeleton), findsOneWidget);
+
+    await vm.load();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Sin partidos por jugar'), findsOneWidget);
   });
 
   testWidgets('AsyncStateView shows shimmer skeleton while loading',

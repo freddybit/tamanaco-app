@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../../../core/theme/app_theme.dart';
 import '../../domain/models/notification_models.dart';
 
 /// Abstraction over the native notification plugin so ViewModels remain
@@ -84,7 +85,7 @@ class FlutterLocalNotificationGateway implements NotificationGateway {
     _ensureTimezones();
     try {
       const settings = InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_stat_tamanaco'),
         iOS: DarwinInitializationSettings(
           // Request politely from Preferences or first opt-in, not on splash.
           requestAlertPermission: false,
@@ -197,7 +198,9 @@ class FlutterLocalNotificationGateway implements NotificationGateway {
         importance:
             spec.highPriority ? Importance.high : Importance.defaultImportance,
         priority: spec.highPriority ? Priority.high : Priority.defaultPriority,
-        icon: '@mipmap/ic_launcher',
+        icon: '@drawable/ic_stat_tamanaco',
+        largeIcon: const DrawableResourceAndroidBitmap('tamanaco_notif_logo'),
+        color: AppTheme.brandPrimary,
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,

@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
 
 /// Main 4-tab bottom navigation shell:
-/// 1. Torneos  2. Partidos (with actionable badge)  3. Directorio  4. Perfil
+/// 1. Torneos  2. Partidos (with actionable badge)  3. Jugadores  4. Perfil
 /// (Account statement is accessible directly from Perfil.)
 class MainShellView extends StatelessWidget {
   const MainShellView({
@@ -54,7 +54,7 @@ class MainShellView extends StatelessWidget {
               const NavigationDestination(
                 icon: Icon(Icons.groups_outlined),
                 selectedIcon: Icon(Icons.groups),
-                label: 'Directorio',
+                label: 'Jugadores',
               ),
               const NavigationDestination(
                 icon: Icon(Icons.person_outline),

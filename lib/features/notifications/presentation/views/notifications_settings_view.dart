@@ -356,8 +356,7 @@ class NotificationsSettingsView extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Los recordatorios de partidos y torneos funcionan incluso sin señal en cancha. '
-                      'Las alertas instantáneas con la app cerrada (Push remoto con FCM) forman parte de la Fase 2.',
+                      'Los recordatorios de partidos y torneos se programan directamente en este dispositivo y funcionan incluso sin señal en cancha.',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppTheme.textMuted(context),

@@ -140,15 +140,17 @@ class _PendingResultsViewState extends State<PendingResultsView> {
                     ? Icons.sports_tennis_outlined
                     : Icons.check_circle_outline,
                 onRetry: vm.load,
-                child: RefreshIndicator(
-                  onRefresh: vm.load,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: isToPlayTab
-                        ? _buildUpcomingList(context, vm, isOnline)
-                        : _buildResultsList(context, vm, isOnline),
-                  ),
-                ),
+                child: vm.status != ViewStatus.success
+                    ? const SizedBox.shrink()
+                    : RefreshIndicator(
+                        onRefresh: vm.load,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: isToPlayTab
+                              ? _buildUpcomingList(context, vm, isOnline)
+                              : _buildResultsList(context, vm, isOnline),
+                        ),
+                      ),
               ),
             ),
           ],
@@ -163,6 +165,9 @@ class _PendingResultsViewState extends State<PendingResultsView> {
     bool isOnline,
   ) {
     final matches = vm.upcomingMatches;
+    if (matches.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final heroMatch = matches.first;
     final remaining = matches.skip(1).toList(growable: false);
 

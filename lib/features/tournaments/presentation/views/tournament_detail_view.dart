@@ -935,9 +935,12 @@ class _EliminationBracketCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              height: _estimateBracketHeight(roundsMap[roundNumbers.first]!.length),
-              child: InteractiveViewer(
+            if (roundNumbers.isNotEmpty)
+              SizedBox(
+                height: _estimateBracketHeight(
+                  roundsMap[roundNumbers.first]!.length,
+                ),
+                child: InteractiveViewer(
                 constrained: false,
                 minScale: 0.6,
                 maxScale: 2.2,

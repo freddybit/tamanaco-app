@@ -236,6 +236,22 @@ final class PlayerProfile {
     return raw.length >= 10 ? raw.substring(0, 10) : raw;
   }
 
+  /// Calculates completed years from [birthday] relative to [reference] (or now).
+  int? ageAt([DateTime? reference]) {
+    final raw = formattedBirthday;
+    if (raw == null) return null;
+    final dob = DateTime.tryParse(raw);
+    if (dob == null) return null;
+    final now = reference ?? DateTime.now();
+    var years = now.year - dob.year;
+    if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) {
+      years -= 1;
+    }
+    return years >= 0 ? years : null;
+  }
+
+  int? get age => ageAt();
+
   factory PlayerProfile.fromJson(Map<String, Object?> json) {
     final statsRaw = jsonMap(json['stats']);
     final placeRaw = jsonMap(json['place']);

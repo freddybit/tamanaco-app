@@ -69,8 +69,8 @@ class _DirectoryViewState extends State<DirectoryView> {
 
     if (vm == null) {
       return const StagePlaceholderView(
-        title: 'Directorio',
-        subtitle: 'Directorio público de jugadores en modo solo lectura.',
+        title: 'Jugadores',
+        subtitle: 'Listado público de jugadores en modo solo lectura.',
         icon: Icons.groups_outlined,
       );
     }
@@ -81,7 +81,7 @@ class _DirectoryViewState extends State<DirectoryView> {
 
     return Scaffold(
       appBar: TamanacoAppBar(
-        title: 'Directorio',
+        title: 'Jugadores',
         subtitle: 'Jugadores activos del club',
         actions: <Widget>[
           if (isOnline)

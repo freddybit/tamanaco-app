@@ -29,35 +29,16 @@ class TamanacoAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = AppTheme.isDark(context);
     return AppBar(
       titleSpacing: showLogo && !(Navigator.of(context).canPop()) ? 16 : 0,
       title: Row(
         children: <Widget>[
           if (showLogo) ...<Widget>[
-            Container(
-              width: 34,
+            Image.asset(
+              'assets/images/tamanaco_logo.png',
               height: 34,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.borderColor(context)),
-                boxShadow: isDark
-                    ? null
-                    : <BoxShadow>[
-                        BoxShadow(
-                          color: AppTheme.brandNavy.withValues(alpha: 0.06),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-              ),
-              child: Image.asset(
-                'assets/images/tamanaco_logo.png',
-                fit: BoxFit.contain,
-                semanticLabel: 'Logo Tamanaco',
-              ),
+              fit: BoxFit.contain,
+              semanticLabel: 'Logo Tamanaco',
             ),
             const SizedBox(width: 10),
           ],

@@ -351,6 +351,7 @@ class _AppearanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final selected = controller.themeMode;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -376,34 +377,109 @@ class _AppearanceCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<ThemeMode>(
-                segments: const <ButtonSegment<ThemeMode>>[
-                  ButtonSegment(
-                    value: ThemeMode.light,
-                    label: Text('Claro'),
-                    icon: Icon(Icons.light_mode_outlined, size: 17),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _ThemeOptionTile(
+                    icon: Icons.light_mode_outlined,
+                    label: 'Claro',
+                    selected: selected == ThemeMode.light,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      controller.setThemeMode(ThemeMode.light);
+                    },
                   ),
-                  ButtonSegment(
-                    value: ThemeMode.dark,
-                    label: Text('Oscuro'),
-                    icon: Icon(Icons.dark_mode_outlined, size: 17),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ThemeOptionTile(
+                    icon: Icons.dark_mode_outlined,
+                    label: 'Oscuro',
+                    selected: selected == ThemeMode.dark,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      controller.setThemeMode(ThemeMode.dark);
+                    },
                   ),
-                  ButtonSegment(
-                    value: ThemeMode.system,
-                    label: Text('Sistema'),
-                    icon: Icon(Icons.brightness_auto_outlined, size: 17),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ThemeOptionTile(
+                    icon: Icons.brightness_auto_outlined,
+                    label: 'Sistema',
+                    selected: selected == ThemeMode.system,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      controller.setThemeMode(ThemeMode.system);
+                    },
                   ),
-                ],
-                selected: <ThemeMode>{controller.themeMode},
-                onSelectionChanged: (selected) {
-                  HapticFeedback.selectionClick();
-                  controller.setThemeMode(selected.first);
-                },
-              ),
+                ),
+              ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemeOptionTile extends StatelessWidget {
+  const _ThemeOptionTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bgColor =
+        selected ? scheme.primaryContainer : AppTheme.subtleSurface(context);
+    final fgColor = selected ? scheme.primary : AppTheme.textMuted(context);
+    final borderColor =
+        selected ? scheme.primary : AppTheme.borderColor(context);
+
+    return Material(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: borderColor,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(icon, size: 20, color: fgColor),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: fgColor,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -441,10 +517,10 @@ class _IdentityCard extends StatelessWidget {
           icon: Icons.location_on_outlined,
           label: p.placeName!,
         ),
-      if (p?.formattedBirthday != null)
+      if (p?.age != null)
         _InfoChip(
           icon: Icons.cake_outlined,
-          label: p!.formattedBirthday!,
+          label: '${p!.age} años',
         ),
       if (p != null && p.phones.isNotEmpty)
         _InfoChip(
