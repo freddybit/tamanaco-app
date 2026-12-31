@@ -369,6 +369,10 @@ void main() {
         NotificationIds.delinquencyAlert,
       ]),
     );
+    final delinquencyAlert = gateway.shown.firstWhere(
+      (e) => e.id == NotificationIds.delinquencyAlert,
+    );
+    expect(delinquencyAlert.body.toLowerCase(), isNot(contains('crédito')));
 
     // Repeating same delinquent state must NOT alert again.
     gateway.shown.clear();

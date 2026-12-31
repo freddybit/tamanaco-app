@@ -4,13 +4,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tamanaco_app/app.dart';
+import 'package:tamanaco_app/core/network/connectivity_service.dart';
 import 'package:tamanaco_app/core/storage/local_cache_store.dart';
+import 'package:tamanaco_app/core/storage/secure_token_store.dart';
 import 'package:tamanaco_app/core/theme/app_theme.dart';
 import 'package:tamanaco_app/core/theme/theme_controller.dart';
 import 'package:tamanaco_app/core/widgets/async_state_view.dart';
 import 'package:tamanaco_app/core/widgets/cache_banner.dart';
 import 'package:tamanaco_app/core/widgets/offline_guard.dart';
 import 'package:tamanaco_app/core/widgets/shimmer_skeleton.dart';
+import 'package:tamanaco_app/features/auth/data/repositories/auth_repository.dart';
+import 'package:tamanaco_app/features/auth/data/services/auth_remote_service.dart';
+import 'package:tamanaco_app/features/auth/presentation/view_models/auth_view_model.dart';
+import 'package:tamanaco_app/features/auth/presentation/views/login_view.dart';
+import 'package:tamanaco_app/features/finances/data/repositories/finances_repository.dart';
+import 'package:tamanaco_app/features/finances/data/services/finances_remote_service.dart';
+import 'package:tamanaco_app/features/finances/domain/models/player_account.dart';
+import 'package:tamanaco_app/features/finances/presentation/view_models/finances_view_model.dart';
+import 'package:tamanaco_app/features/finances/presentation/views/account_view.dart';
 import 'package:tamanaco_app/features/matches/data/repositories/matches_repository.dart';
 import 'package:tamanaco_app/features/matches/data/services/matches_remote_service.dart';
 import 'package:tamanaco_app/features/matches/domain/models/pending_results.dart';
@@ -21,6 +32,11 @@ import 'package:tamanaco_app/features/notifications/data/services/local_notifica
 import 'package:tamanaco_app/features/notifications/domain/models/notification_models.dart';
 import 'package:tamanaco_app/features/notifications/presentation/view_models/notifications_view_model.dart';
 import 'package:tamanaco_app/features/notifications/presentation/views/notifications_settings_view.dart';
+import 'package:tamanaco_app/features/tournaments/data/repositories/tournaments_repository.dart';
+import 'package:tamanaco_app/features/tournaments/data/services/tournaments_remote_service.dart';
+import 'package:tamanaco_app/features/tournaments/domain/models/portal_tournament.dart';
+import 'package:tamanaco_app/features/tournaments/presentation/view_models/tournaments_view_model.dart';
+import 'package:tamanaco_app/features/tournaments/presentation/views/tournaments_view.dart';
 
 final class _TestNotificationGateway implements NotificationGateway {
   int sentCount = 0;
@@ -91,6 +107,67 @@ final class _EmptyMatchesRemoteService extends MatchesRemoteService {
   @override
   Future<List<Map<String, Object?>>> getMyTournamentsRaw() async =>
       const <Map<String, Object?>>[];
+}
+
+final class _FakeTokenStore implements TokenStore {
+  @override
+  Future<void> clearToken() async {}
+
+  @override
+  Future<String?> readToken() async => null;
+
+  @override
+  Future<void> writeToken(String token) async {}
+}
+
+final class _FakeFinancesRemoteService extends FinancesRemoteService {
+  _FakeFinancesRemoteService() : super(dio: Dio());
+
+  @override
+  Future<PlayerSelfAccount> getMyAccount({
+    String? fromDate,
+    String? toDate,
+  }) async {
+    return const PlayerSelfAccount(
+      account: AccountSummary(
+        accountKey: 1,
+        accountNumber: '10042',
+        statusAccount: 'ACTIVE',
+        balance: -25.0,
+        creditLimit: 50.0,
+        availableCredit: 25.0,
+        currency: 'USD',
+      ),
+      delinquencyStatus: 'Al día',
+      totalPending: 25.0,
+      charges: <AccountChargeItem>[],
+      pendingCharges: <AccountChargeItem>[],
+      completedCharges: <AccountChargeItem>[],
+      payments: <AccountPaymentItem>[],
+      movements: <AccountMovementItem>[],
+    );
+  }
+}
+
+final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
+  _FakeTournamentsRemoteService() : super(dio: Dio());
+
+  @override
+  Future<List<PortalTournamentSummary>> getMyTournaments() async =>
+      const <PortalTournamentSummary>[];
+
+  @override
+  Future<List<PortalTournamentSummary>> getExploreTournaments() async =>
+      const <PortalTournamentSummary>[
+        PortalTournamentSummary(
+          tourKey: 7,
+          tourName: 'Open Tamanaco',
+          status: 'OPEN',
+          modality: 'SINGLES',
+          participantsCount: 16,
+          isEnrolled: false,
+        ),
+      ];
 }
 
 void main() {
@@ -300,5 +377,106 @@ void main() {
     await tester.tap(testButton);
     await tester.pumpAndSettle();
     expect(gateway.sentCount, 1);
+  });
+
+  testWidgets('AccountView hides all credit metrics and copy from players',
+      (tester) async {
+    final vm = FinancesViewModel(
+      repository: FinancesRepository(
+        remoteService: _FakeFinancesRemoteService(),
+        cacheStore: _EmptyCacheStore(),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<FinancesViewModel>.value(
+        value: vm,
+        child: const MaterialApp(
+          home: AccountView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saldo Actual'), findsOneWidget);
+    expect(find.text('Total Pendiente'), findsOneWidget);
+    expect(find.text('Nro. de Cuenta'), findsOneWidget);
+    expect(find.text('#10042 · USD'), findsOneWidget);
+
+    expect(find.textContaining('Crédito'), findsNothing);
+    expect(find.textContaining('crédito'), findsNothing);
+    expect(find.text('Uso de crédito'), findsNothing);
+  });
+
+  testWidgets('TournamentsView renders TabBar in app bar and switches tabs',
+      (tester) async {
+    final vm = TournamentsViewModel(
+      repository: TournamentsRepository(
+        remoteService: _FakeTournamentsRemoteService(),
+        cacheStore: _EmptyCacheStore(),
+      ),
+    );
+    await vm.load();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<TournamentsViewModel>.value(
+        value: vm,
+        child: const MaterialApp(
+          home: TournamentsView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(SegmentedButton<TournamentsTab>), findsNothing);
+    expect(find.text('Mis Torneos'), findsOneWidget);
+    expect(find.text('Explorar'), findsOneWidget);
+    expect(find.text('Aún no estás inscrito en torneos'), findsOneWidget);
+
+    await tester.tap(find.text('Explorar'));
+    await tester.pumpAndSettle();
+
+    expect(vm.activeTab, TournamentsTab.explore);
+    expect(find.text('Open Tamanaco'), findsOneWidget);
+  });
+
+  testWidgets('LoginView renders enlarged Tamanaco logo at width 196',
+      (tester) async {
+    final authVm = AuthViewModel(
+      repository: AuthRepository(
+        remoteService: AuthRemoteService(dio: Dio()),
+        tokenStore: _FakeTokenStore(),
+        cacheStore: _EmptyCacheStore(),
+      ),
+    );
+    final connectivity = ConnectivityService();
+    addTearDown(connectivity.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthViewModel>.value(value: authVm),
+          ChangeNotifierProvider<ConnectivityService>.value(
+            value: connectivity,
+          ),
+        ],
+        child: const MaterialApp(
+          home: LoginView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final logoFinder = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/images/tamanaco_logo.png',
+    );
+    expect(logoFinder, findsOneWidget);
+    final logoWidget = tester.widget<Image>(logoFinder);
+    expect(logoWidget.width, 196);
   });
 }

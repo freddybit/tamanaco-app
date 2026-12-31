@@ -23,8 +23,27 @@ class TournamentsView extends StatefulWidget {
   State<TournamentsView> createState() => _TournamentsViewState();
 }
 
-class _TournamentsViewState extends State<TournamentsView> {
+class _TournamentsViewState extends State<TournamentsView>
+    with SingleTickerProviderStateMixin {
   bool _requestedLoad = false;
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialTab = context.read<TournamentsViewModel?>()?.activeTab;
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: initialTab == TournamentsTab.explore ? 1 : 0,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -47,6 +66,7 @@ class _TournamentsViewState extends State<TournamentsView> {
   Widget build(BuildContext context) {
     final vm = context.watch<TournamentsViewModel?>();
     final isOnline = context.watch<ConnectivityService?>()?.isOnline ?? true;
+    final scheme = Theme.of(context).colorScheme;
 
     if (vm == null) {
       return const StagePlaceholderView(
@@ -55,6 +75,17 @@ class _TournamentsViewState extends State<TournamentsView> {
             'Mis Torneos y Explorar Torneos con grupos, matriz, tabla y llaves.',
         icon: Icons.emoji_events_outlined,
       );
+    }
+
+    final targetIndex = vm.activeTab == TournamentsTab.my ? 0 : 1;
+    if (_tabController.index != targetIndex && !_tabController.indexIsChanging) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _tabController.index != targetIndex &&
+            !_tabController.indexIsChanging) {
+          _tabController.animateTo(targetIndex);
+        }
+      });
     }
 
     final isMyTab = vm.activeTab == TournamentsTab.my;
@@ -71,6 +102,22 @@ class _TournamentsViewState extends State<TournamentsView> {
               onPressed: vm.load,
             ),
         ],
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: scheme.primary,
+          unselectedLabelColor: AppTheme.textMuted(context),
+          indicatorColor: scheme.primary,
+          onTap: (index) {
+            HapticFeedback.selectionClick();
+            vm.selectTab(
+              index == 0 ? TournamentsTab.my : TournamentsTab.explore,
+            );
+          },
+          tabs: const <Tab>[
+            Tab(text: 'Mis Torneos'),
+            Tab(text: 'Explorar'),
+          ],
+        ),
       ),
       body: SafeArea(
         child: Column(
@@ -80,31 +127,6 @@ class _TournamentsViewState extends State<TournamentsView> {
               isOnline: isOnline,
               cachedAt: vm.cachedAt,
               onRefresh: isOnline ? vm.load : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<TournamentsTab>(
-                  segments: const <ButtonSegment<TournamentsTab>>[
-                    ButtonSegment(
-                      value: TournamentsTab.my,
-                      label: Text('Mis Torneos'),
-                      icon: Icon(Icons.emoji_events_outlined),
-                    ),
-                    ButtonSegment(
-                      value: TournamentsTab.explore,
-                      label: Text('Explorar'),
-                      icon: Icon(Icons.explore_outlined),
-                    ),
-                  ],
-                  selected: <TournamentsTab>{vm.activeTab},
-                  onSelectionChanged: (selected) {
-                    HapticFeedback.selectionClick();
-                    vm.selectTab(selected.first);
-                  },
-                ),
-              ),
             ),
             Expanded(
               child: AsyncStateView(
@@ -123,6 +145,7 @@ class _TournamentsViewState extends State<TournamentsView> {
                 onEmptyAction: isMyTab
                     ? () {
                         HapticFeedback.selectionClick();
+                        _tabController.animateTo(1);
                         vm.selectTab(TournamentsTab.explore);
                       }
                     : null,
@@ -133,7 +156,7 @@ class _TournamentsViewState extends State<TournamentsView> {
                     duration: const Duration(milliseconds: 220),
                     child: ListView.builder(
                       key: ValueKey<TournamentsTab>(vm.activeTab),
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                       itemCount: vm.currentList.length,
                       itemBuilder: (context, index) {
                         final tour = vm.currentList[index];

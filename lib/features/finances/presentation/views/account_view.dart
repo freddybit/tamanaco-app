@@ -209,19 +209,8 @@ class _AccountHeaderSummary extends StatelessWidget {
             ? AppTheme.darkSecondaryBorder
             : AppTheme.brandSecondaryBorder);
     final currency = account.account.currency;
-
-    final creditLimit = account.account.creditLimit;
-    final usedCredit = creditLimit > 0
-        ? (creditLimit - account.account.availableCredit)
-            .clamp(0.0, creditLimit)
-        : 0.0;
-    final usageRatio =
-        creditLimit > 0 ? (usedCredit / creditLimit).clamp(0.0, 1.0) : 0.0;
-    final usageColor = usageRatio >= 0.85
-        ? (isDark ? AppTheme.darkDanger : AppTheme.brandDanger)
-        : usageRatio >= 0.6
-            ? (isDark ? AppTheme.darkWarning : AppTheme.brandWarning)
-            : (isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary);
+    final accountNumber =
+        account.account.accountNumber.isEmpty ? '—' : account.account.accountNumber;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,7 +248,7 @@ class _AccountHeaderSummary extends StatelessWidget {
                     Text(
                       isDelinquent
                           ? 'Coordina tu pago con la administración del club.'
-                          : 'Sin deuda vencida por encima de tu límite de crédito.',
+                          : 'No presentas cargos pendientes por regularizar.',
                       style: TextStyle(
                         color: bannerFg.withValues(alpha: 0.88),
                         fontSize: 12,
@@ -272,98 +261,66 @@ class _AccountHeaderSummary extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: 2.1,
+        Row(
           children: <Widget>[
-            _KpiCard(
-              label: 'Nro. de Cuenta',
-              value:
-                  '#${account.account.accountNumber.isEmpty ? '—' : account.account.accountNumber}',
-              accentColor: scheme.primary,
+            Expanded(
+              child: _KpiCard(
+                label: 'Saldo Actual',
+                value: _money(account.account.balance, currency),
+                accentColor: account.account.balance < 0
+                    ? (isDark ? AppTheme.darkDanger : AppTheme.brandDanger)
+                    : (isDark
+                        ? AppTheme.darkSecondary
+                        : AppTheme.brandSecondary),
+              ),
             ),
-            _KpiCard(
-              label: 'Saldo Actual',
-              value: _money(account.account.balance, currency),
-              accentColor: account.account.balance < 0
-                  ? (isDark ? AppTheme.darkDanger : AppTheme.brandDanger)
-                  : (isDark
-                      ? AppTheme.darkSecondary
-                      : AppTheme.brandSecondary),
-            ),
-            _KpiCard(
-              label: 'Total Pendiente',
-              value: _money(account.totalPending, currency),
-              accentColor: account.totalPending > 0
-                  ? (isDark ? AppTheme.darkWarning : AppTheme.brandWarning)
-                  : AppTheme.textMuted(context),
-            ),
-            _KpiCard(
-              label: 'Crédito Disponible',
-              value: _money(account.account.availableCredit, currency),
-              accentColor:
-                  isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary,
+            const SizedBox(width: 10),
+            Expanded(
+              child: _KpiCard(
+                label: 'Total Pendiente',
+                value: _money(account.totalPending, currency),
+                accentColor: account.totalPending > 0
+                    ? (isDark ? AppTheme.darkWarning : AppTheme.brandWarning)
+                    : AppTheme.textMuted(context),
+              ),
             ),
           ],
         ),
-        if (creditLimit > 0) ...<Widget>[
-          const SizedBox(height: 10),
-          Card(
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          'Uso de crédito',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.headingColor(context),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${(usageRatio * 100).toStringAsFixed(0)}%',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: usageColor,
-                        ).tabular,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: usageRatio,
-                      minHeight: 7,
-                      backgroundColor: usageColor.withValues(alpha: 0.14),
-                      valueColor: AlwaysStoppedAnimation<Color>(usageColor),
+        const SizedBox(height: 10),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.account_balance_wallet_outlined,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Nro. de Cuenta',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textMuted(context),
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Utilizado ${_money(usedCredit, currency)} de ${_money(creditLimit, currency)}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.textMuted(context),
-                    ).tabular,
-                  ),
-                ],
-              ),
+                ),
+                Text(
+                  '#$accountNumber · $currency',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.primary,
+                  ).tabular,
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ],
     );
   }

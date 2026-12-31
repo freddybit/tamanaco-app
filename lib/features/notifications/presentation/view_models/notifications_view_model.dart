@@ -290,8 +290,7 @@ class NotificationsViewModel extends ChangeNotifier {
         await _gateway.showNow(
           id: NotificationIds.delinquencyAlert,
           title: 'Aviso de estado de cuenta',
-          body:
-              'Tu cuenta presenta saldo pendiente por encima del límite de crédito.',
+          body: 'Tu cuenta presenta cargos pendientes por regularizar.',
           channel: NotificationChannels.account,
           payload: const NotificationPayload(route: AppRoutes.account)
               .toJsonString(),

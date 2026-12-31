@@ -19,7 +19,9 @@ final class AccountSummary {
   final String accountNumber;
   final String statusAccount;
   final double balance;
+  /// Retained strictly for API DTO deserialization; admin-only, never display in player UI.
   final double creditLimit;
+  /// Retained strictly for API DTO deserialization; admin-only, never display in player UI.
   final double availableCredit;
   final String currency;
 

@@ -67,7 +67,7 @@ class _LoginViewState extends State<LoginView> {
                         Center(
                           child: Image.asset(
                             'assets/images/tamanaco_logo.png',
-                            width: 132,
+                            width: 196,
                             fit: BoxFit.contain,
                             semanticLabel: 'Logo Tamanaco Asociación Deportiva',
                           ),
