@@ -22,6 +22,7 @@ import 'features/matches/data/services/matches_remote_service.dart';
 import 'features/matches/presentation/view_models/matches_view_model.dart';
 import 'features/notifications/data/repositories/notifications_repository.dart';
 import 'features/notifications/data/services/local_notification_service.dart';
+import 'features/notifications/data/services/push_notification_service.dart';
 import 'features/notifications/presentation/view_models/notifications_view_model.dart';
 import 'features/profile/data/repositories/profile_repository.dart';
 import 'features/profile/data/services/profile_remote_service.dart';
@@ -59,7 +60,10 @@ void main() {
     tokenStore: tokenStore,
     cacheStore: cacheStore,
   );
-  authViewModel = AuthViewModel(repository: authRepository);
+  authViewModel = AuthViewModel(
+    repository: authRepository,
+    onBeforeLogout: () => notificationsViewModel.prepareLogout(),
+  );
 
   profileViewModel = ProfileViewModel(
     repository: ProfileRepository(
@@ -91,9 +95,18 @@ void main() {
       cacheStore: cacheStore,
     ),
   );
+  final localNotificationGateway = FlutterLocalNotificationGateway();
+  final notificationsRepository = NotificationsRepository();
+  final pushNotificationService = PushNotificationService(
+    remoteClient: DioPushDeviceRemoteClient(dio: dioClient.dio),
+    localGateway: localNotificationGateway,
+    repository: notificationsRepository,
+    preferencesReader: () => notificationsViewModel.preferences,
+  );
   notificationsViewModel = NotificationsViewModel(
-    gateway: FlutterLocalNotificationGateway(),
-    repository: NotificationsRepository(),
+    gateway: localNotificationGateway,
+    repository: notificationsRepository,
+    pushService: pushNotificationService,
   );
 
   // Sync local reminders and anti-spam delta alerts whenever data finishes loading.
@@ -130,6 +143,7 @@ void main() {
     if (current == AuthStatus.authenticated &&
         lastAuthStatus != AuthStatus.authenticated) {
       matchesViewModel.load();
+      notificationsViewModel.onUserAuthenticated();
     } else if (current == AuthStatus.unauthenticated &&
         lastAuthStatus == AuthStatus.authenticated) {
       notificationsViewModel.handleLogout();

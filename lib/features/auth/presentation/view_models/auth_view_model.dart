@@ -11,9 +11,13 @@ enum AuthStatus { initializing, unauthenticated, authenticated }
 /// Follows the official Flutter MVVM pattern: exposes immutable state getters
 /// and async commands without importing widgets or `BuildContext`.
 final class AuthViewModel extends ChangeNotifier {
-  AuthViewModel({required this._repository});
+  AuthViewModel({
+    required this._repository,
+    this._onBeforeLogout,
+  });
 
   final AuthRepository _repository;
+  final Future<void> Function()? _onBeforeLogout;
 
   AuthStatus _status = AuthStatus.initializing;
   AuthUser? _currentUser;
@@ -145,6 +149,14 @@ final class AuthViewModel extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final beforeLogout = _onBeforeLogout;
+    if (beforeLogout != null) {
+      try {
+        await beforeLogout();
+      } catch (e) {
+        debugPrint('onBeforeLogout callback error: $e');
+      }
+    }
     await _repository.clearSession();
     _setUnauthenticated();
   }
