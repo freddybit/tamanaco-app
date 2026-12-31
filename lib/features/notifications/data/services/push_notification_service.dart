@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../domain/models/notification_models.dart';
 import '../repositories/notifications_repository.dart';
@@ -252,10 +253,25 @@ class PushNotificationService {
     if (_initialized) return;
     _initialized = true;
 
-    _firebaseReady = await _messagingClient.initializeFirebase();
+    try {
+      _firebaseReady = await _messagingClient.initializeFirebase();
+    } on MissingPluginException {
+      _firebaseReady = false;
+      return;
+    } catch (e) {
+      debugPrint('FCM initializeFirebase error: $e');
+      _firebaseReady = false;
+      return;
+    }
     if (!_firebaseReady) return;
 
-    await _messagingClient.configureForegroundPresentation();
+    try {
+      await _messagingClient.configureForegroundPresentation();
+    } on MissingPluginException {
+      // Ignored on platforms without native Firebase Messaging plugins.
+    } catch (e) {
+      debugPrint('FCM configureForegroundPresentation error: $e');
+    }
 
     _onMessageSub = _messagingClient.onMessage.listen(
       _handleForegroundMessage,
@@ -279,7 +295,15 @@ class PushNotificationService {
       onError: (Object e) => debugPrint('FCM onTokenRefresh error: $e'),
     );
 
-    final initialMessage = await _messagingClient.getInitialMessage();
+    RemoteMessage? initialMessage;
+    try {
+      initialMessage = await _messagingClient.getInitialMessage();
+    } on MissingPluginException {
+      initialMessage = null;
+    } catch (e) {
+      debugPrint('FCM getInitialMessage error: $e');
+      initialMessage = null;
+    }
     if (initialMessage != null) {
       final payload = parsePayload(initialMessage);
       if (payload != null) {
@@ -294,7 +318,14 @@ class PushNotificationService {
 
   Future<bool> requestPermissions() async {
     if (!_firebaseReady) return false;
-    return _messagingClient.requestPermission();
+    try {
+      return await _messagingClient.requestPermission();
+    } on MissingPluginException {
+      return false;
+    } catch (e) {
+      debugPrint('FCM requestPermission error: $e');
+      return false;
+    }
   }
 
   Future<void> onUserAuthenticated() async {

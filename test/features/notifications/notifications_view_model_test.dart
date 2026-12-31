@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tamanaco_app/core/router/app_router.dart';
@@ -5,6 +9,7 @@ import 'package:tamanaco_app/features/finances/domain/models/player_account.dart
 import 'package:tamanaco_app/features/matches/domain/models/pending_results.dart';
 import 'package:tamanaco_app/features/notifications/data/repositories/notifications_repository.dart';
 import 'package:tamanaco_app/features/notifications/data/services/local_notification_service.dart';
+import 'package:tamanaco_app/features/notifications/data/services/push_notification_service.dart';
 import 'package:tamanaco_app/features/notifications/domain/models/notification_models.dart';
 import 'package:tamanaco_app/features/notifications/presentation/view_models/notifications_view_model.dart';
 import 'package:tamanaco_app/features/tournaments/domain/models/portal_tournament.dart';
@@ -33,13 +38,23 @@ final class _FakeNotificationGateway implements NotificationGateway {
       <int, _RecordedNotification>{};
   final List<int> cancelled = <int>[];
   int cancelledAllCount = 0;
+  int initializeCalls = 0;
+  int requestPermissionsCalls = 0;
   bool permissionsResult = true;
   bool? enabledResult = true;
+  bool throwOnInitialize = false;
+  bool throwOnAreEnabled = false;
+  bool throwOnRequestPermissions = false;
   String? launchPayload;
   void Function(String? payload)? tapHandler;
 
   @override
-  Future<bool?> areNotificationsEnabled() async => enabledResult;
+  Future<bool?> areNotificationsEnabled() async {
+    if (throwOnAreEnabled) {
+      throw MissingPluginException('areNotificationsEnabled unavailable');
+    }
+    return enabledResult;
+  }
 
   @override
   Future<void> cancel(int id) async {
@@ -60,11 +75,21 @@ final class _FakeNotificationGateway implements NotificationGateway {
   Future<void> initialize({
     required void Function(String? payload) onNotificationTap,
   }) async {
+    initializeCalls += 1;
+    if (throwOnInitialize) {
+      throw MissingPluginException('initialize unavailable');
+    }
     tapHandler = onNotificationTap;
   }
 
   @override
-  Future<bool> requestPermissions() async => permissionsResult;
+  Future<bool> requestPermissions() async {
+    requestPermissionsCalls += 1;
+    if (throwOnRequestPermissions) {
+      throw MissingPluginException('requestPermissions unavailable');
+    }
+    return permissionsResult;
+  }
 
   @override
   Future<void> scheduleAt({
@@ -102,6 +127,90 @@ final class _FakeNotificationGateway implements NotificationGateway {
         payload: payload,
       ),
     );
+  }
+}
+
+final class _FakePushRemoteClient implements PushDeviceRemoteClient {
+  final List<({String token, String platform, String? deviceName})> registered =
+      <({String token, String platform, String? deviceName})>[];
+  final List<String> unregistered = <String>[];
+
+  @override
+  Future<void> registerDevice({
+    required String token,
+    required String platform,
+    String? deviceName,
+  }) async {
+    registered.add((token: token, platform: platform, deviceName: deviceName));
+  }
+
+  @override
+  Future<void> unregisterDevice(String token) async {
+    unregistered.add(token);
+  }
+}
+
+final class _FakePushMessagingClient implements PushMessagingClient {
+  bool firebaseReady = true;
+  bool permissionResult = true;
+  bool throwOnInitialize = false;
+  bool throwOnRequestPermission = false;
+  int initializeCalls = 0;
+  int requestPermissionCalls = 0;
+  String? token = 'fcm-test-token';
+
+  final StreamController<String> _tokenRefresh =
+      StreamController<String>.broadcast();
+  final StreamController<RemoteMessage> _onMessage =
+      StreamController<RemoteMessage>.broadcast();
+  final StreamController<RemoteMessage> _onOpenedApp =
+      StreamController<RemoteMessage>.broadcast();
+
+  @override
+  Future<bool> initializeFirebase() async {
+    initializeCalls += 1;
+    if (throwOnInitialize) {
+      throw MissingPluginException('firebase initialize unavailable');
+    }
+    return firebaseReady;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    requestPermissionCalls += 1;
+    if (throwOnRequestPermission) {
+      throw MissingPluginException('firebase requestPermission unavailable');
+    }
+    return permissionResult;
+  }
+
+  @override
+  Future<void> configureForegroundPresentation() async {}
+
+  @override
+  Future<String?> getToken() async => token;
+
+  @override
+  Future<void> deleteToken() async {
+    token = null;
+  }
+
+  @override
+  Stream<String> get onTokenRefresh => _tokenRefresh.stream;
+
+  @override
+  Stream<RemoteMessage> get onMessage => _onMessage.stream;
+
+  @override
+  Stream<RemoteMessage> get onMessageOpenedApp => _onOpenedApp.stream;
+
+  @override
+  Future<RemoteMessage?> getInitialMessage() async => null;
+
+  Future<void> close() async {
+    await _tokenRefresh.close();
+    await _onMessage.close();
+    await _onOpenedApp.close();
   }
 }
 
@@ -426,5 +535,273 @@ void main() {
 
     expect(received.length, 1);
     expect(received.first.route, AppRoutes.account);
+  });
+
+  group('first-launch permission prompt', () {
+    test('enables prompt when flag is false and permission is false or null',
+        () async {
+      for (final enabled in <bool?>[false, null]) {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        final prefs = await SharedPreferences.getInstance();
+        final repo = NotificationsRepository(prefs: prefs);
+        final local = _FakeNotificationGateway()..enabledResult = enabled;
+        final remote = _FakePushRemoteClient();
+        final messaging = _FakePushMessagingClient();
+        addTearDown(messaging.close);
+        final push = PushNotificationService(
+          remoteClient: remote,
+          localGateway: local,
+          repository: repo,
+          messagingClient: messaging,
+          platformOverride: 'ANDROID',
+        );
+        final vm = NotificationsViewModel(
+          gateway: local,
+          repository: repo,
+          pushService: push,
+        );
+        addTearDown(vm.dispose);
+
+        await vm.initialize(onNavigate: (_) {});
+
+        expect(local.initializeCalls, 1);
+        expect(messaging.initializeCalls, 1);
+        expect(vm.shouldShowInitialPermissionPrompt, isTrue);
+        expect(local.requestPermissionsCalls, 0);
+        expect(messaging.requestPermissionCalls, 0);
+        expect(await repo.hasRequestedInitialPermission(), isFalse);
+      }
+    });
+
+    test(
+        'acceptInitialPermissionPrompt persists flag, requests local + push, updates permissionGranted, hides prompt, and registers FCM token when authenticated',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()
+        ..enabledResult = false
+        ..permissionsResult = true;
+      final remote = _FakePushRemoteClient();
+      final messaging = _FakePushMessagingClient()..permissionResult = true;
+      addTearDown(messaging.close);
+      final push = PushNotificationService(
+        remoteClient: remote,
+        localGateway: local,
+        repository: repo,
+        messagingClient: messaging,
+        platformOverride: 'IOS',
+      );
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+        pushService: push,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+      await vm.onUserAuthenticated();
+      expect(vm.shouldShowInitialPermissionPrompt, isTrue);
+      remote.registered.clear();
+
+      final granted = await vm.acceptInitialPermissionPrompt();
+
+      expect(granted, isTrue);
+      expect(await repo.hasRequestedInitialPermission(), isTrue);
+      expect(local.requestPermissionsCalls, 1);
+      expect(messaging.requestPermissionCalls, 1);
+      expect(vm.permissionGranted, isTrue);
+      expect(vm.shouldShowInitialPermissionPrompt, isFalse);
+      expect(remote.registered.length, 1);
+      expect(remote.registered.first.token, 'fcm-test-token');
+      expect(remote.registered.first.platform, 'IOS');
+    });
+
+    test(
+        'acceptInitialPermissionPrompt allows FCM registration when user authenticates afterwards',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()
+        ..enabledResult = false
+        ..permissionsResult = true;
+      final remote = _FakePushRemoteClient();
+      final messaging = _FakePushMessagingClient()..permissionResult = true;
+      addTearDown(messaging.close);
+      final push = PushNotificationService(
+        remoteClient: remote,
+        localGateway: local,
+        repository: repo,
+        messagingClient: messaging,
+        platformOverride: 'ANDROID',
+      );
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+        pushService: push,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+      final granted = await vm.acceptInitialPermissionPrompt();
+      expect(granted, isTrue);
+      expect(remote.registered, isEmpty);
+
+      await vm.onUserAuthenticated();
+      expect(remote.registered.length, 1);
+      expect(remote.registered.first.token, 'fcm-test-token');
+    });
+
+    test(
+        'dismissInitialPermissionPrompt persists flag without calling requestPermissions and hides prompt',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()..enabledResult = false;
+      final messaging = _FakePushMessagingClient();
+      addTearDown(messaging.close);
+      final push = PushNotificationService(
+        remoteClient: _FakePushRemoteClient(),
+        localGateway: local,
+        repository: repo,
+        messagingClient: messaging,
+      );
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+        pushService: push,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+      expect(vm.shouldShowInitialPermissionPrompt, isTrue);
+
+      await vm.dismissInitialPermissionPrompt();
+
+      expect(await repo.hasRequestedInitialPermission(), isTrue);
+      expect(local.requestPermissionsCalls, 0);
+      expect(messaging.requestPermissionCalls, 0);
+      expect(vm.shouldShowInitialPermissionPrompt, isFalse);
+    });
+
+    test('subsequent launch with flag true keeps prompt hidden', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'tamanaco_notif_initial_permission_requested': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()..enabledResult = false;
+      final messaging = _FakePushMessagingClient();
+      addTearDown(messaging.close);
+      final push = PushNotificationService(
+        remoteClient: _FakePushRemoteClient(),
+        localGateway: local,
+        repository: repo,
+        messagingClient: messaging,
+      );
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+        pushService: push,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+
+      expect(vm.shouldShowInitialPermissionPrompt, isFalse);
+      expect(local.requestPermissionsCalls, 0);
+      expect(messaging.requestPermissionCalls, 0);
+    });
+
+    test('already granted permission marks flag without showing prompt',
+        () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()..enabledResult = true;
+      final messaging = _FakePushMessagingClient();
+      addTearDown(messaging.close);
+      final push = PushNotificationService(
+        remoteClient: _FakePushRemoteClient(),
+        localGateway: local,
+        repository: repo,
+        messagingClient: messaging,
+      );
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+        pushService: push,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+
+      expect(await repo.hasRequestedInitialPermission(), isTrue);
+      expect(vm.permissionGranted, isTrue);
+      expect(vm.shouldShowInitialPermissionPrompt, isFalse);
+      expect(local.requestPermissionsCalls, 0);
+      expect(messaging.requestPermissionCalls, 0);
+    });
+
+    test('handleLogout preserves initial permission requested flag', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()..enabledResult = false;
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+      await vm.dismissInitialPermissionPrompt();
+      expect(await repo.hasRequestedInitialPermission(), isTrue);
+
+      await vm.handleLogout();
+
+      expect(await repo.hasRequestedInitialPermission(), isTrue);
+      expect(local.cancelledAllCount, 1);
+    });
+
+    test('degrades safely when plugins throw MissingPluginException', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = await SharedPreferences.getInstance();
+      final repo = NotificationsRepository(prefs: prefs);
+      final local = _FakeNotificationGateway()
+        ..throwOnInitialize = true
+        ..throwOnAreEnabled = true
+        ..throwOnRequestPermissions = true;
+      final messaging = _FakePushMessagingClient()
+        ..throwOnInitialize = true
+        ..throwOnRequestPermission = true;
+      addTearDown(messaging.close);
+      final push = PushNotificationService(
+        remoteClient: _FakePushRemoteClient(),
+        localGateway: local,
+        repository: repo,
+        messagingClient: messaging,
+      );
+      final vm = NotificationsViewModel(
+        gateway: local,
+        repository: repo,
+        pushService: push,
+      );
+      addTearDown(vm.dispose);
+
+      await vm.initialize(onNavigate: (_) {});
+
+      expect(vm.isInitialized, isTrue);
+      expect(vm.permissionGranted, isNull);
+      expect(vm.shouldShowInitialPermissionPrompt, isTrue);
+
+      final granted = await vm.acceptInitialPermissionPrompt();
+      expect(granted, isFalse);
+      expect(vm.permissionGranted, isFalse);
+      expect(vm.shouldShowInitialPermissionPrompt, isFalse);
+      expect(await repo.hasRequestedInitialPermission(), isTrue);
+    });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/router/app_router.dart';
 import '../../../finances/domain/models/player_account.dart';
@@ -26,6 +27,9 @@ class NotificationsViewModel extends ChangeNotifier {
   NotificationPreferences _preferences = const NotificationPreferences();
   bool? _permissionGranted;
   bool _isInitialized = false;
+  bool _isInitializing = false;
+  bool _shouldShowInitialPermissionPrompt = false;
+  bool _isAuthenticated = false;
   bool _isTesting = false;
   int _scheduledMatchCount = 0;
   int _scheduledTourCount = 0;
@@ -38,57 +42,185 @@ class NotificationsViewModel extends ChangeNotifier {
   NotificationPreferences get preferences => _preferences;
   bool? get permissionGranted => _permissionGranted;
   bool get isInitialized => _isInitialized;
+  bool get shouldShowInitialPermissionPrompt =>
+      _shouldShowInitialPermissionPrompt;
+  bool get isAuthenticated => _isAuthenticated;
   bool get isTesting => _isTesting;
   int get scheduledRemindersCount => _scheduledMatchCount + _scheduledTourCount;
 
   Future<void> initialize({
     required void Function(NotificationPayload payload) onNavigate,
   }) async {
-    if (_isInitialized) return;
-    _preferences = await _repository.loadPreferences();
-    final matchIds = await _repository.loadScheduledMatchIds();
-    final tourIds = await _repository.loadScheduledTournamentIds();
-    _scheduledMatchCount = matchIds.length;
-    _scheduledTourCount = tourIds.length;
+    if (_isInitialized || _isInitializing) return;
+    _isInitializing = true;
+    try {
+      try {
+        _preferences = await _repository.loadPreferences();
+        final matchIds = await _repository.loadScheduledMatchIds();
+        final tourIds = await _repository.loadScheduledTournamentIds();
+        _scheduledMatchCount = matchIds.length;
+        _scheduledTourCount = tourIds.length;
+      } on MissingPluginException {
+        // Ignored in headless environments without storage plugins.
+      } catch (e) {
+        debugPrint('NotificationsRepository load error: $e');
+      }
 
-    await _gateway.initialize(
-      onNotificationTap: (rawPayload) {
-        final parsed = NotificationPayload.tryParse(rawPayload);
-        if (parsed != null) {
-          onNavigate(parsed);
+      try {
+        await _gateway.initialize(
+          onNotificationTap: (rawPayload) {
+            final parsed = NotificationPayload.tryParse(rawPayload);
+            if (parsed != null) {
+              onNavigate(parsed);
+            }
+          },
+        );
+      } on MissingPluginException {
+        // Ignored on unsupported platforms / headless test runs.
+      } catch (e) {
+        debugPrint('NotificationGateway initialize error: $e');
+      }
+
+      try {
+        await _pushService?.initialize(onNavigate: onNavigate);
+      } on MissingPluginException {
+        // Ignored on unsupported platforms / headless test runs.
+      } catch (e) {
+        debugPrint('PushNotificationService initialize error: $e');
+      }
+
+      try {
+        _permissionGranted = await _gateway.areNotificationsEnabled();
+      } on MissingPluginException {
+        _permissionGranted = null;
+      } catch (e) {
+        debugPrint('NotificationGateway areNotificationsEnabled error: $e');
+        _permissionGranted = null;
+      }
+
+      bool alreadyRequested = true;
+      try {
+        alreadyRequested = await _repository.hasRequestedInitialPermission();
+      } on MissingPluginException {
+        alreadyRequested = true;
+      } catch (e) {
+        debugPrint(
+          'NotificationsRepository hasRequestedInitialPermission error: $e',
+        );
+        alreadyRequested = true;
+      }
+
+      if (_permissionGranted == true) {
+        if (!alreadyRequested) {
+          await _markInitialPermissionRequested();
         }
-      },
-    );
+        _shouldShowInitialPermissionPrompt = false;
+      } else {
+        _shouldShowInitialPermissionPrompt = !alreadyRequested;
+      }
 
-    _permissionGranted = await _gateway.areNotificationsEnabled();
-    _isInitialized = true;
-    notifyListeners();
+      _isInitialized = true;
+      notifyListeners();
 
-    final launchRaw = await _gateway.getLaunchPayload();
-    final launchPayload = NotificationPayload.tryParse(launchRaw);
-    if (launchPayload != null) {
-      onNavigate(launchPayload);
+      String? launchRaw;
+      try {
+        launchRaw = await _gateway.getLaunchPayload();
+      } on MissingPluginException {
+        launchRaw = null;
+      } catch (e) {
+        debugPrint('NotificationGateway getLaunchPayload error: $e');
+        launchRaw = null;
+      }
+      final launchPayload = NotificationPayload.tryParse(launchRaw);
+      if (launchPayload != null) {
+        onNavigate(launchPayload);
+      }
+    } finally {
+      _isInitializing = false;
     }
+  }
 
-    await _pushService?.initialize(onNavigate: onNavigate);
+  Future<void> _markInitialPermissionRequested() async {
+    try {
+      await _repository.setInitialPermissionRequested();
+    } on MissingPluginException {
+      // Ignored in headless environments without storage plugins.
+    } catch (e) {
+      debugPrint(
+        'NotificationsRepository setInitialPermissionRequested error: $e',
+      );
+    }
+  }
+
+  /// Marks the initial permission prompt as handled and hides it without
+  /// triggering native OS permission dialogs.
+  Future<void> dismissInitialPermissionPrompt() async {
+    await _markInitialPermissionRequested();
+    if (_shouldShowInitialPermissionPrompt) {
+      _shouldShowInitialPermissionPrompt = false;
+      notifyListeners();
+    }
+  }
+
+  /// Marks the initial permission prompt as handled, hides it, and triggers
+  /// native local + push permission prompts.
+  Future<bool> acceptInitialPermissionPrompt() async {
+    await _markInitialPermissionRequested();
+    if (_shouldShowInitialPermissionPrompt) {
+      _shouldShowInitialPermissionPrompt = false;
+      notifyListeners();
+    }
+    return requestPermissions();
   }
 
   Future<bool> requestPermissions() async {
-    final localGranted = await _gateway.requestPermissions();
-    final pushGranted = await _pushService?.requestPermissions() ?? false;
+    bool localGranted = false;
+    try {
+      localGranted = await _gateway.requestPermissions();
+    } on MissingPluginException {
+      localGranted = false;
+    } catch (e) {
+      debugPrint('NotificationGateway requestPermissions error: $e');
+      localGranted = false;
+    }
+
+    bool pushGranted = false;
+    try {
+      pushGranted = await _pushService?.requestPermissions() ?? false;
+    } on MissingPluginException {
+      pushGranted = false;
+    } catch (e) {
+      debugPrint('PushNotificationService requestPermissions error: $e');
+      pushGranted = false;
+    }
+
     final granted = localGranted || pushGranted;
-    if (_permissionGranted != granted) {
+    final promptChanged = _shouldShowInitialPermissionPrompt;
+    if (_permissionGranted != granted || promptChanged) {
       _permissionGranted = granted;
+      _shouldShowInitialPermissionPrompt = false;
       notifyListeners();
+    }
+
+    if (granted && _isAuthenticated) {
+      try {
+        await _pushService?.onUserAuthenticated();
+      } on MissingPluginException {
+        // Ignored on unsupported platforms / headless test runs.
+      } catch (e) {
+        debugPrint('PushNotificationService onUserAuthenticated error: $e');
+      }
     }
     return granted;
   }
 
   Future<void> onUserAuthenticated() async {
+    _isAuthenticated = true;
     await _pushService?.onUserAuthenticated();
   }
 
   Future<void> prepareLogout() async {
+    _isAuthenticated = false;
     await _pushService?.handleLogout();
   }
 
@@ -345,6 +477,7 @@ class NotificationsViewModel extends ChangeNotifier {
   }
 
   Future<void> handleLogout() async {
+    _isAuthenticated = false;
     await _pushService?.handleLogout();
     await _gateway.cancelAll();
     await _repository.clearSessionBaselines();

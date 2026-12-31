@@ -24,6 +24,8 @@ class NotificationsRepository {
   static const String _seenChargesKey = 'tamanaco_notif_seen_charges';
   static const String _lastDelinquentKey = 'tamanaco_notif_last_delinquent';
   static const String _lastPushTokenKey = 'tamanaco_notif_last_push_token';
+  static const String _initialPermissionRequestedKey =
+      'tamanaco_notif_initial_permission_requested';
 
   SharedPreferences? _prefs;
 
@@ -134,8 +136,19 @@ class NotificationsRepository {
     await prefs.remove(_lastPushTokenKey);
   }
 
+  Future<bool> hasRequestedInitialPermission() async {
+    final prefs = await _getPrefs();
+    return prefs.getBool(_initialPermissionRequestedKey) ?? false;
+  }
+
+  Future<void> setInitialPermissionRequested() async {
+    final prefs = await _getPrefs();
+    await prefs.setBool(_initialPermissionRequestedKey, true);
+  }
+
   /// Clears user-scoped scheduled IDs and seen delta baselines on logout
-  /// while preserving the device's [NotificationPreferences].
+  /// while preserving the device's [NotificationPreferences] and the
+  /// device-level initial permission prompt flag.
   Future<void> clearSessionBaselines() async {
     final prefs = await _getPrefs();
     await prefs.remove(_scheduledMatchIdsKey);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +12,7 @@ import 'features/auth/presentation/view_models/auth_view_model.dart';
 import 'features/matches/presentation/view_models/matches_view_model.dart';
 import 'features/notifications/domain/models/notification_models.dart';
 import 'features/notifications/presentation/view_models/notifications_view_model.dart';
+import 'features/notifications/presentation/widgets/notification_permission_dialog.dart';
 
 class TamanacoApp extends StatefulWidget {
   const TamanacoApp({super.key, this.router});
@@ -27,6 +30,9 @@ class _TamanacoAppState extends State<TamanacoApp>
   NotificationsViewModel? _notificationsVm;
   NotificationPayload? _pendingPayload;
   bool _notificationsInitialized = false;
+  bool _permissionDialogOpen = false;
+  bool _permissionPromptScheduled = false;
+  int _permissionPromptRetries = 0;
   DateTime? _lastResumeRefreshAt;
 
   @override
@@ -50,12 +56,17 @@ class _TamanacoAppState extends State<TamanacoApp>
     }
 
     final notifVm = context.read<NotificationsViewModel?>();
+    if (_notificationsVm != notifVm) {
+      _notificationsVm?.removeListener(_onNotificationsChanged);
+      _notificationsVm = notifVm;
+      _notificationsVm?.addListener(_onNotificationsChanged);
+    }
+
     if (notifVm != null && !_notificationsInitialized) {
       _notificationsInitialized = true;
-      _notificationsVm = notifVm;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _notificationsVm?.initialize(onNavigate: _handleNotificationNavigation);
+        unawaited(_initializeNotifications());
       });
     }
   }
@@ -64,10 +75,23 @@ class _TamanacoAppState extends State<TamanacoApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _authVm?.removeListener(_onAuthChanged);
+    _notificationsVm?.removeListener(_onNotificationsChanged);
     if (widget.router == null) {
       _router?.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _initializeNotifications() async {
+    final notifVm = _notificationsVm;
+    if (notifVm == null) return;
+    await notifVm.initialize(onNavigate: _handleNotificationNavigation);
+    if (!mounted) return;
+    _scheduleInitialPermissionPromptIfNeeded();
+  }
+
+  void _onNotificationsChanged() {
+    _scheduleInitialPermissionPromptIfNeeded();
   }
 
   void _onAuthChanged() {
@@ -77,6 +101,78 @@ class _TamanacoAppState extends State<TamanacoApp>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _handleNotificationNavigation(pending);
       });
+    }
+    _scheduleInitialPermissionPromptIfNeeded();
+  }
+
+  void _scheduleInitialPermissionPromptIfNeeded() {
+    final notifVm = _notificationsVm;
+    if (!mounted ||
+        notifVm == null ||
+        !notifVm.shouldShowInitialPermissionPrompt ||
+        _permissionDialogOpen ||
+        _permissionPromptScheduled) {
+      return;
+    }
+    if (_authVm != null && _authVm!.status == AuthStatus.initializing) {
+      return;
+    }
+
+    _permissionPromptScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _permissionPromptScheduled = false;
+      if (!mounted) return;
+      unawaited(_showInitialPermissionPrompt());
+    });
+  }
+
+  Future<void> _showInitialPermissionPrompt() async {
+    final notifVm = _notificationsVm;
+    if (!mounted ||
+        notifVm == null ||
+        !notifVm.shouldShowInitialPermissionPrompt ||
+        _permissionDialogOpen) {
+      return;
+    }
+    if (_authVm != null && _authVm!.status == AuthStatus.initializing) {
+      return;
+    }
+
+    final router = widget.router ?? _router;
+    final navigatorKey = router?.routerDelegate.navigatorKey;
+    final navigatorState = navigatorKey?.currentState;
+    final dialogContext = navigatorKey?.currentContext;
+
+    if (navigatorState == null ||
+        !navigatorState.mounted ||
+        navigatorState.overlay == null ||
+        dialogContext == null ||
+        !dialogContext.mounted) {
+      if (_permissionPromptRetries < 5) {
+        _permissionPromptRetries += 1;
+        _scheduleInitialPermissionPromptIfNeeded();
+      }
+      return;
+    }
+
+    _permissionPromptRetries = 0;
+    _permissionDialogOpen = true;
+    bool? accepted;
+    try {
+      accepted = await showNotificationPermissionDialog(dialogContext);
+    } finally {
+      _permissionDialogOpen = false;
+    }
+
+    if (accepted == true) {
+      final granted = await notifVm.acceptInitialPermissionPrompt();
+      if (granted &&
+          (_authVm?.isAuthenticated ?? false) &&
+          !notifVm.isAuthenticated) {
+        await notifVm.onUserAuthenticated();
+      }
+    } else if (accepted == false || mounted) {
+      await notifVm.dismissInitialPermissionPrompt();
     }
   }
 
