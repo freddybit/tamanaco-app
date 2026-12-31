@@ -309,6 +309,7 @@ void main() {
         <String, Object?>{
           'stageKey': 1,
           'stageName': 'Fase de grupos',
+          'appliedTiebreakers': <Object?>['POINTS', 'HEAD_TO_HEAD', 'SETS_DIFF'],
           'groups': <Object?>[
             <String, Object?>{
               'groupStageKey': 10,
@@ -322,7 +323,15 @@ void main() {
                   'won': 1,
                   'lost': 0,
                   'points': 3,
-                  'gamesDiff': 2,
+                  'setsWon': 2,
+                  'setsLost': 0,
+                  'setsDiff': 2,
+                  'gamesWon': 12,
+                  'gamesLost': 6,
+                  'gamesDiff': 6,
+                  'walkoverWins': 1,
+                  'walkoverLosses': 0,
+                  'manualTiebreakRank': 1,
                   'qualified': true,
                   'qualifiedVia': 'GROUP',
                   'isTied': false,
@@ -368,9 +377,25 @@ void main() {
       ],
     });
 
+    final stageStanding = detail.standingsByStage.first;
+    final row = stageStanding.groups.first.rows.first;
+
     expect(detail.standingsByStage.length, 1);
-    expect(detail.standingsByStage.first.groups.first.groupName, 'Grupo A');
-    expect(detail.standingsByStage.first.groups.first.rows.first.qualified, isTrue);
+    expect(
+      stageStanding.appliedTiebreakers,
+      const <String>['POINTS', 'HEAD_TO_HEAD', 'SETS_DIFF'],
+    );
+    expect(stageStanding.groups.first.groupName, 'Grupo A');
+    expect(row.qualified, isTrue);
+    expect(row.setsWon, 2);
+    expect(row.setsLost, 0);
+    expect(row.setsDiff, 2);
+    expect(row.gamesWon, 12);
+    expect(row.gamesLost, 6);
+    expect(row.gamesDiff, 6);
+    expect(row.walkoverWins, 1);
+    expect(row.walkoverLosses, 0);
+    expect(row.manualTiebreakRank, 1);
     expect(detail.stages.first.parentStageKey, 1);
     expect(detail.stages.first.matches.first.winnerParticipationKey, 1);
     expect(detail.myMatches.first.actions?.canEdit, isTrue);

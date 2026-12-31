@@ -180,9 +180,13 @@ final class PortalStandingRow {
     this.isTied = false,
     this.setsWon = 0,
     this.setsLost = 0,
+    this.setsDiff = 0,
     this.gamesWon = 0,
     this.gamesLost = 0,
     this.winPct = 0,
+    this.walkoverWins = 0,
+    this.walkoverLosses = 0,
+    this.manualTiebreakRank,
   });
 
   final int? participationKey;
@@ -198,9 +202,13 @@ final class PortalStandingRow {
   final bool isTied;
   final int setsWon;
   final int setsLost;
+  final int setsDiff;
   final int gamesWon;
   final int gamesLost;
   final double winPct;
+  final int walkoverWins;
+  final int walkoverLosses;
+  final int? manualTiebreakRank;
 
   factory PortalStandingRow.fromJson(Map<String, Object?> json, int fallbackPos) {
     final rawLabel = json['label'] ??
@@ -209,6 +217,10 @@ final class PortalStandingRow {
         'Participante';
     final played = jsonInt(json['played'] ?? json['matchesPlayed']);
     final won = jsonInt(json['won'] ?? json['wins'] ?? json['matchesWon']);
+    final setsWon = jsonInt(json['setsWon']);
+    final setsLost = jsonInt(json['setsLost']);
+    final parsedSetsDiff =
+        json['setsDiff'] != null ? jsonInt(json['setsDiff']) : setsWon - setsLost;
     final parsedWinPct = json['winPct'] != null
         ? jsonDouble(json['winPct'])
         : (played > 0 ? (won / played) * 100 : 0.0);
@@ -227,11 +239,15 @@ final class PortalStandingRow {
       qualified: jsonBool(json['qualified']),
       qualifiedVia: jsonNullableString(json['qualifiedVia']),
       isTied: jsonBool(json['isTied']),
-      setsWon: jsonInt(json['setsWon']),
-      setsLost: jsonInt(json['setsLost']),
+      setsWon: setsWon,
+      setsLost: setsLost,
+      setsDiff: parsedSetsDiff,
       gamesWon: jsonInt(json['gamesWon']),
       gamesLost: jsonInt(json['gamesLost']),
       winPct: parsedWinPct,
+      walkoverWins: jsonInt(json['walkoverWins']),
+      walkoverLosses: jsonInt(json['walkoverLosses']),
+      manualTiebreakRank: jsonNullableInt(json['manualTiebreakRank']),
     );
   }
 }
@@ -266,19 +282,30 @@ final class PortalStageStandings {
     required this.stageKey,
     required this.stageName,
     required this.groups,
+    this.appliedTiebreakers = const <String>[],
   });
 
   final int stageKey;
   final String stageName;
   final List<PortalGroupStandings> groups;
+  final List<String> appliedTiebreakers;
 
   factory PortalStageStandings.fromJson(Map<String, Object?> json) {
+    final rawTiebreakers = json['appliedTiebreakers'];
+    final tiebreakers = rawTiebreakers is List
+        ? rawTiebreakers
+            .map((e) => jsonString(e).trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
+
     return PortalStageStandings(
       stageKey: jsonInt(json['stageKey']),
       stageName: jsonString(json['stageName'], 'Fase de grupos'),
       groups: jsonMapList(json['groups'])
           .map(PortalGroupStandings.fromJson)
           .toList(growable: false),
+      appliedTiebreakers: tiebreakers,
     );
   }
 }

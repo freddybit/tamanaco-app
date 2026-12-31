@@ -36,6 +36,7 @@ import 'package:tamanaco_app/features/tournaments/data/repositories/tournaments_
 import 'package:tamanaco_app/features/tournaments/data/services/tournaments_remote_service.dart';
 import 'package:tamanaco_app/features/tournaments/domain/models/portal_tournament.dart';
 import 'package:tamanaco_app/features/tournaments/presentation/view_models/tournaments_view_model.dart';
+import 'package:tamanaco_app/features/tournaments/presentation/views/tournament_detail_view.dart';
 import 'package:tamanaco_app/features/tournaments/presentation/views/tournaments_view.dart';
 
 final class _TestNotificationGateway implements NotificationGateway {
@@ -150,7 +151,9 @@ final class _FakeFinancesRemoteService extends FinancesRemoteService {
 }
 
 final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
-  _FakeTournamentsRemoteService() : super(dio: Dio());
+  _FakeTournamentsRemoteService({this.nextDetail}) : super(dio: Dio());
+
+  final PortalTournamentDetail? nextDetail;
 
   @override
   Future<List<PortalTournamentSummary>> getMyTournaments() async =>
@@ -168,6 +171,11 @@ final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
           isEnrolled: false,
         ),
       ];
+
+  @override
+  Future<PortalTournamentDetail> getTournamentDetail(int tourKey) async {
+    return nextDetail!;
+  }
 }
 
 void main() {
@@ -523,5 +531,146 @@ void main() {
     expect(logoFinder, findsOneWidget);
     final logoWidget = tester.widget<Image>(logoFinder);
     expect(logoWidget.width, 196);
+  });
+
+  testWidgets(
+      'TournamentDetailView opens on Mis partidos and expands fixed-column standings on 360px',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const detail = PortalTournamentDetail(
+      tournament: PortalTournamentSummary(
+        tourKey: 7,
+        tourName: 'Open Tamanaco',
+        status: 'IN_PROGRESS',
+        modality: 'SINGLES',
+        participantsCount: 2,
+        isEnrolled: true,
+        myParticipationKey: 1,
+      ),
+      isEnrolled: true,
+      myParticipationKey: 1,
+      participations: <PortalParticipant>[
+        PortalParticipant(partKey: 1, label: 'Carlos Pérez Mendoza'),
+        PortalParticipant(partKey: 2, label: 'Luis Alberto Paz'),
+      ],
+      stages: <PortalStageSummary>[],
+      standingsByStage: <PortalStageStandings>[
+        PortalStageStandings(
+          stageKey: 1,
+          stageName: 'Fase de Grupos',
+          appliedTiebreakers: <String>['POINTS', 'SETS_DIFF'],
+          groups: <PortalGroupStandings>[
+            PortalGroupStandings(
+              groupStageKey: 10,
+              groupName: 'Grupo A',
+              rows: <PortalStandingRow>[
+                PortalStandingRow(
+                  participationKey: 1,
+                  position: 1,
+                  label: 'Carlos Pérez Mendoza',
+                  played: 1,
+                  won: 1,
+                  lost: 0,
+                  points: 3,
+                  setsWon: 2,
+                  setsLost: 0,
+                  setsDiff: 2,
+                  gamesWon: 12,
+                  gamesLost: 6,
+                  gamesDiff: 6,
+                  winPct: 100,
+                  qualified: true,
+                  isTied: true,
+                ),
+                PortalStandingRow(
+                  participationKey: 2,
+                  position: 2,
+                  label: 'Luis Alberto Paz',
+                  played: 1,
+                  won: 0,
+                  lost: 1,
+                  points: 1,
+                  setsWon: 0,
+                  setsLost: 2,
+                  setsDiff: -2,
+                  gamesWon: 6,
+                  gamesLost: 12,
+                  gamesDiff: -6,
+                  winPct: 0,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+      globalStandings: <PortalStandingRow>[],
+      myMatches: <PortalStageMatch>[
+        PortalStageMatch(
+          matchKey: 99,
+          roundNumber: 1,
+          status: 'PENDING',
+          sideALabel: 'Carlos Pérez Mendoza',
+          sideBLabel: 'Luis Alberto Paz',
+          stageName: 'Grupo A',
+        ),
+      ],
+      rawJson: <String, Object?>{},
+    );
+
+    final vm = TournamentsViewModel(
+      repository: TournamentsRepository(
+        remoteService: _FakeTournamentsRemoteService(nextDetail: detail),
+        cacheStore: _EmptyCacheStore(),
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<TournamentsViewModel>.value(
+        value: vm,
+        child: const MaterialApp(
+          home: TournamentDetailView(tourKey: 7),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tabs = tester.widgetList<Tab>(find.byType(Tab)).toList();
+    expect(
+      tabs.map((t) => t.text).toList(),
+      const <String>['Mis partidos', 'Inscritos', 'Grupos', 'Tabla', 'Llaves'],
+    );
+    expect(
+      find.text('Carlos Pérez Mendoza vs Luis Alberto Paz'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    final gruposTab = find.text('Grupos');
+    await tester.ensureVisible(gruposTab);
+    await tester.pumpAndSettle();
+    await tester.tap(gruposTab);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DataTable), findsNothing);
+    expect(find.text('#'), findsOneWidget);
+    expect(find.text('Jugador'), findsOneWidget);
+    expect(find.text('PJ'), findsOneWidget);
+    expect(find.text('Dif'), findsOneWidget);
+    expect(find.text('Pts'), findsOneWidget);
+    expect(find.byType(ExpansionTile), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Carlos Pérez Mendoza'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2G - 0P'), findsOneWidget);
+    expect(find.text('12G - 6P'), findsOneWidget);
+    expect(find.textContaining('Puntos'), findsOneWidget);
+    expect(find.text('Ver estadísticas del torneo'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

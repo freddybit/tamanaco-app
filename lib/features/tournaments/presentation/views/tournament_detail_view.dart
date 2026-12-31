@@ -20,9 +20,10 @@ import '../view_models/tournaments_view_model.dart';
 import 'participant_stats_sheet.dart';
 
 /// Dynamic-themed detail view for `/tournaments/portal/:tourKey` with a
-/// collapsible `SliverAppBar`, 5 pinned tabs (`Inscritos`, `Grupos`, `Tabla`,
-/// `Llaves`, `Mis partidos`), Round-Robin cross-matrix, zoomable bracket tree,
-/// own-match quick actions, clickable participant stats, and offline support.
+/// collapsible `SliverAppBar`, 5 pinned tabs (`Mis partidos`, `Inscritos`,
+/// `Grupos`, `Tabla`, `Llaves`), Round-Robin cross-matrix, zoomable bracket
+/// tree, own-match quick actions, clickable participant stats, and offline
+/// support.
 class TournamentDetailView extends StatefulWidget {
   const TournamentDetailView({
     super.key,
@@ -174,11 +175,11 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                               indicatorWeight: 3,
                               onTap: (_) => HapticFeedback.selectionClick(),
                               tabs: const <Tab>[
+                                Tab(text: 'Mis partidos'),
                                 Tab(text: 'Inscritos'),
                                 Tab(text: 'Grupos'),
                                 Tab(text: 'Tabla'),
                                 Tab(text: 'Llaves'),
-                                Tab(text: 'Mis partidos'),
                               ],
                             ),
                           ),
@@ -196,6 +197,13 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                     ],
                     body: TabBarView(
                       children: <Widget>[
+                        _MyMatchesTab(
+                          tournament: detail.tournament,
+                          matches: detail.myMatches,
+                          isOnline: isOnline,
+                          palette: palette,
+                          onReload: _load,
+                        ),
                         _ParticipantsTab(
                           tourKey: detail.tournament.tourKey,
                           participants: detail.participations,
@@ -207,25 +215,20 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                           standingsByStage: detail.standingsByStage,
                           stages: detail.stages,
                           participants: detail.participations,
+                          myParticipationKey: detail.myParticipationKey,
                           palette: palette,
                         ),
                         _StandingsTab(
                           tourKey: detail.tournament.tourKey,
                           rows: detail.globalStandings,
                           participants: detail.participations,
+                          myParticipationKey: detail.myParticipationKey,
                           palette: palette,
                         ),
                         _BracketsTab(
                           stages: detail.stages,
                           myParticipationKey: detail.myParticipationKey,
                           palette: palette,
-                        ),
-                        _MyMatchesTab(
-                          tournament: detail.tournament,
-                          matches: detail.myMatches,
-                          isOnline: isOnline,
-                          palette: palette,
-                          onReload: _load,
                         ),
                       ],
                     ),
@@ -421,6 +424,7 @@ class _GroupsTab extends StatelessWidget {
     required this.standingsByStage,
     required this.stages,
     required this.participants,
+    this.myParticipationKey,
     required this.palette,
   });
 
@@ -428,6 +432,7 @@ class _GroupsTab extends StatelessWidget {
   final List<PortalStageStandings> standingsByStage;
   final List<PortalStageSummary> stages;
   final List<PortalParticipant> participants;
+  final int? myParticipationKey;
   final TournamentTheme palette;
 
   @override
@@ -445,9 +450,6 @@ class _GroupsTab extends StatelessWidget {
       );
     }
 
-    final participantByKey = <int, PortalParticipant>{
-      for (final p in participants) p.partKey: p,
-    };
     final stageByKey = <int, PortalStageSummary>{
       for (final s in stages) s.stageKey: s,
     };
@@ -487,12 +489,13 @@ class _GroupsTab extends StatelessWidget {
 
             return Card(
               margin: const EdgeInsets.only(bottom: 16),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                    child: Row(
                       children: <Widget>[
                         Icon(
                           Icons.grid_view_rounded,
@@ -512,136 +515,38 @@ class _GroupsTab extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        columnSpacing: 16,
-                        horizontalMargin: 8,
-                        headingRowHeight: 36,
-                        dataRowMinHeight: 42,
-                        dataRowMaxHeight: 48,
-                        columns: const <DataColumn>[
-                          DataColumn(label: Text('#')),
-                          DataColumn(label: Text('Jugador / Pareja')),
-                          DataColumn(label: Text('PJ'), numeric: true),
-                          DataColumn(label: Text('PG'), numeric: true),
-                          DataColumn(label: Text('PP'), numeric: true),
-                          DataColumn(label: Text('DG'), numeric: true),
-                          DataColumn(label: Text('Pts'), numeric: true),
+                  ),
+                  _StandingsTable(
+                    tourKey: tourKey,
+                    rows: group.rows,
+                    participants: participants,
+                    myParticipationKey: myParticipationKey,
+                    palette: palette,
+                    appliedTiebreakers: stageSt.appliedTiebreakers,
+                  ),
+                  if (group.rows.length >= 2 && groupMatches.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Matriz cruzada',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textMuted(context),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          _RoundRobinCrossMatrix(
+                            rows: group.rows,
+                            matches: groupMatches,
+                          ),
                         ],
-                        rows: group.rows.map((r) {
-                          final partKey = r.participationKey;
-                          return DataRow(
-                            onSelectChanged: partKey == null
-                                ? null
-                                : (_) {
-                                    final part = participantByKey[partKey];
-                                    showParticipantStatsSheet(
-                                      context,
-                                      tourKey: tourKey,
-                                      partKey: partKey,
-                                      participantLabel: r.label,
-                                      players: part?.players ??
-                                          const <PortalParticipantPlayer>[],
-                                      palette: palette,
-                                    );
-                                  },
-                            cells: <DataCell>[
-                              DataCell(
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Text(
-                                      '${r.position}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ).tabular,
-                                    ),
-                                    if (r.qualified) ...<Widget>[
-                                      const SizedBox(width: 4),
-                                      Icon(
-                                        Icons.verified_rounded,
-                                        size: 14,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondary,
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              DataCell(
-                                ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 160),
-                                  child: Text(
-                                    r.label,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: r.qualified
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                      color: partKey != null
-                                          ? Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                          : AppTheme.textPrimary(context),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              DataCell(
-                                Text('${r.played}',
-                                    style: const TextStyle().tabular),
-                              ),
-                              DataCell(
-                                Text('${r.won}',
-                                    style: const TextStyle().tabular),
-                              ),
-                              DataCell(
-                                Text('${r.lost}',
-                                    style: const TextStyle().tabular),
-                              ),
-                              DataCell(
-                                Text(
-                                  r.gamesDiff > 0
-                                      ? '+${r.gamesDiff}'
-                                      : '${r.gamesDiff}',
-                                  style: const TextStyle().tabular,
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  '${r.points}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ).tabular,
-                                ),
-                              ),
-                            ],
-                          );
-                        }).toList(growable: false),
                       ),
                     ),
-                    if (group.rows.length >= 2 && groupMatches.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 14),
-                      Text(
-                        'Matriz cruzada',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textMuted(context),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      _RoundRobinCrossMatrix(
-                        rows: group.rows,
-                        matches: groupMatches,
-                      ),
-                    ],
-                  ],
-                ),
+                ],
               ),
             );
           }),
@@ -649,6 +554,458 @@ class _GroupsTab extends StatelessWidget {
       }).toList(growable: false),
     );
   }
+}
+
+class _StandingsTable extends StatelessWidget {
+  const _StandingsTable({
+    required this.tourKey,
+    required this.rows,
+    required this.participants,
+    this.myParticipationKey,
+    required this.palette,
+    this.appliedTiebreakers = const <String>[],
+  });
+
+  final int tourKey;
+  final List<PortalStandingRow> rows;
+  final List<PortalParticipant> participants;
+  final int? myParticipationKey;
+  final TournamentTheme palette;
+  final List<String> appliedTiebreakers;
+
+  @override
+  Widget build(BuildContext context) {
+    final participantByKey = <int, PortalParticipant>{
+      for (final p in participants) p.partKey: p,
+    };
+    final headerStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      color: AppTheme.textMuted(context),
+    );
+    final borderColor = AppTheme.borderColor(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 28,
+                child: Text('#', style: headerStyle),
+              ),
+              Expanded(
+                child: Text(
+                  'Jugador',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: headerStyle,
+                ),
+              ),
+              SizedBox(
+                width: 34,
+                child: Text('PJ', textAlign: TextAlign.right, style: headerStyle),
+              ),
+              SizedBox(
+                width: 44,
+                child: Text('Dif', textAlign: TextAlign.right, style: headerStyle),
+              ),
+              SizedBox(
+                width: 38,
+                child: Text('Pts', textAlign: TextAlign.right, style: headerStyle),
+              ),
+              const SizedBox(width: 20),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: borderColor),
+        for (var i = 0; i < rows.length; i++) ...<Widget>[
+          _StandingRowTile(
+            row: rows[i],
+            tourKey: tourKey,
+            participant: rows[i].participationKey != null
+                ? participantByKey[rows[i].participationKey!]
+                : null,
+            isMe: myParticipationKey != null &&
+                rows[i].participationKey == myParticipationKey,
+            palette: palette,
+            appliedTiebreakers: appliedTiebreakers,
+          ),
+          if (i < rows.length - 1) Divider(height: 1, color: borderColor),
+        ],
+      ],
+    );
+  }
+}
+
+class _StandingRowTile extends StatefulWidget {
+  const _StandingRowTile({
+    required this.row,
+    required this.tourKey,
+    this.participant,
+    required this.isMe,
+    required this.palette,
+    required this.appliedTiebreakers,
+  });
+
+  final PortalStandingRow row;
+  final int tourKey;
+  final PortalParticipant? participant;
+  final bool isMe;
+  final TournamentTheme palette;
+  final List<String> appliedTiebreakers;
+
+  @override
+  State<_StandingRowTile> createState() => _StandingRowTileState();
+}
+
+class _StandingRowTileState extends State<_StandingRowTile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = widget.row;
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = AppTheme.isDark(context);
+    final green = isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
+    final danger = isDark ? AppTheme.darkDanger : AppTheme.brandDanger;
+    final warning = isDark ? AppTheme.darkWarning : AppTheme.brandWarning;
+    final muted = AppTheme.textMuted(context);
+
+    final diffColor = row.gamesDiff > 0
+        ? green
+        : row.gamesDiff < 0
+            ? danger
+            : muted;
+
+    final hasExtraDetails = row.qualified ||
+        row.isTied ||
+        row.manualTiebreakRank != null ||
+        row.walkoverWins > 0 ||
+        row.walkoverLosses > 0 ||
+        widget.appliedTiebreakers.isNotEmpty;
+
+    final tileBg = widget.isMe
+        ? (isDark ? AppTheme.darkPrimarySoft : AppTheme.brandPrimarySoft)
+        : Colors.transparent;
+
+    return ColoredBox(
+      color: tileBg,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          showTrailingIcon: false,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+          minTileHeight: 46,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          onExpansionChanged: (expanded) {
+            setState(() => _expanded = expanded);
+          },
+          title: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 28,
+                child: Text(
+                  '${row.position}',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: row.qualified
+                        ? scheme.secondary
+                        : AppTheme.headingColor(context),
+                  ).tabular,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  row.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: (row.qualified || widget.isMe)
+                        ? FontWeight.w800
+                        : FontWeight.w600,
+                    color: widget.isMe
+                        ? scheme.primary
+                        : AppTheme.textPrimary(context),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 34,
+                child: Text(
+                  '${row.played}',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textPrimary(context),
+                  ).tabular,
+                ),
+              ),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  _signedInt(row.gamesDiff),
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: diffColor,
+                  ).tabular,
+                ),
+              ),
+              SizedBox(
+                width: 38,
+                child: Text(
+                  '${row.points}',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.headingColor(context),
+                  ).tabular,
+                ),
+              ),
+              SizedBox(
+                width: 20,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: muted,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          children: <Widget>[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.subtleSurface(context),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.borderColor(context)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _MiniStatCell(
+                          label: 'Partidos',
+                          value: '${row.won}G - ${row.lost}P',
+                          subtitle: '${row.winPct.toStringAsFixed(0)}% vic.',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _MiniStatCell(
+                          label: 'Sets',
+                          value: '${row.setsWon}G - ${row.setsLost}P',
+                          subtitle: 'Dif. ${_signedInt(row.setsDiff)}',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _MiniStatCell(
+                          label: 'Games',
+                          value: '${row.gamesWon}G - ${row.gamesLost}P',
+                          subtitle: 'Dif. ${_signedInt(row.gamesDiff)}',
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (hasExtraDetails) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Divider(height: 1, color: AppTheme.borderColor(context)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        if (row.qualified)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                Icons.verified_rounded,
+                                size: 14,
+                                color: green,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                row.qualifiedVia == 'BEST_RUNNER_UP'
+                                    ? 'Clasificado (Mejor 2°)'
+                                    : 'Clasificado',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: green,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (row.isTied)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(
+                                Icons.balance_rounded,
+                                size: 14,
+                                color: warning,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Empate en posición',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: warning,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (row.manualTiebreakRank != null)
+                          Text(
+                            'Desempate manual #${row.manualTiebreakRank}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary(context),
+                            ).tabular,
+                          ),
+                        if (row.walkoverWins > 0 || row.walkoverLosses > 0)
+                          Text(
+                            'W.O.: ${row.walkoverWins}G - ${row.walkoverLosses}P',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary(context),
+                            ).tabular,
+                          ),
+                      ],
+                    ),
+                    if (widget.appliedTiebreakers.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Desempate: ${_formatTiebreakers(widget.appliedTiebreakers)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: muted,
+                        ),
+                      ),
+                    ],
+                  ],
+                  if (row.participationKey != null) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => showParticipantStatsSheet(
+                          context,
+                          tourKey: widget.tourKey,
+                          partKey: row.participationKey!,
+                          participantLabel: row.label,
+                          players: widget.participant?.players ??
+                              const <PortalParticipantPlayer>[],
+                          palette: widget.palette,
+                        ),
+                        icon: const Icon(Icons.bar_chart_rounded, size: 16),
+                        label: const Text('Ver estadísticas del torneo'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStatCell extends StatelessWidget {
+  const _MiniStatCell({
+    required this.label,
+    required this.value,
+    required this.subtitle,
+  });
+
+  final String label;
+  final String value;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textMuted(context),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.headingColor(context),
+          ).tabular,
+        ),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10.5,
+            color: AppTheme.textMuted(context),
+          ).tabular,
+        ),
+      ],
+    );
+  }
+}
+
+String _signedInt(int value) => value > 0 ? '+$value' : '$value';
+
+String _formatTiebreakers(List<String> keys) {
+  return keys.map((key) {
+    return switch (key.toUpperCase()) {
+      'POINTS' => 'Puntos',
+      'HEAD_TO_HEAD' => 'Enfrentamiento directo',
+      'SETS_DIFF' => 'Dif. sets',
+      'SETS_WON' => 'Sets ganados',
+      'SETS_WIN_PCT' => '% sets',
+      'GAMES_DIFF' => 'Dif. games',
+      'GAMES_WON' => 'Games ganados',
+      'GAMES_WIN_PCT' => '% games',
+      'WIN_PCT' => '% victorias',
+      'RANKING' => 'Ranking',
+      _ => key,
+    };
+  }).join(' · ');
 }
 
 class _RoundRobinCrossMatrix extends StatelessWidget {
@@ -1572,12 +1929,14 @@ class _StandingsTab extends StatelessWidget {
     required this.tourKey,
     required this.rows,
     required this.participants,
+    this.myParticipationKey,
     required this.palette,
   });
 
   final int tourKey;
   final List<PortalStandingRow> rows;
   final List<PortalParticipant> participants;
+  final int? myParticipationKey;
   final TournamentTheme palette;
 
   @override
@@ -1591,79 +1950,17 @@ class _StandingsTab extends StatelessWidget {
       );
     }
 
-    final participantByKey = <int, PortalParticipant>{
-      for (final p in participants) p.partKey: p,
-    };
-
     return ListView(
       padding: const EdgeInsets.all(16),
       children: <Widget>[
         Card(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: const <DataColumn>[
-                DataColumn(label: Text('#')),
-                DataColumn(label: Text('Jugador / Pareja')),
-                DataColumn(label: Text('PJ'), numeric: true),
-                DataColumn(label: Text('PG'), numeric: true),
-                DataColumn(label: Text('PP'), numeric: true),
-                DataColumn(label: Text('Pts'), numeric: true),
-              ],
-              rows: rows
-                  .map(
-                    (r) => DataRow(
-                      onSelectChanged: r.participationKey == null
-                          ? null
-                          : (_) {
-                              final part =
-                                  participantByKey[r.participationKey!];
-                              showParticipantStatsSheet(
-                                context,
-                                tourKey: tourKey,
-                                partKey: r.participationKey!,
-                                participantLabel: r.label,
-                                players: part?.players ??
-                                    const <PortalParticipantPlayer>[],
-                                palette: palette,
-                              );
-                            },
-                      cells: <DataCell>[
-                        DataCell(
-                          Text('${r.position}', style: const TextStyle().tabular),
-                        ),
-                        DataCell(
-                          Text(
-                            r.label,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: r.participationKey != null
-                                  ? Theme.of(context).colorScheme.primary
-                                  : AppTheme.textPrimary(context),
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Text('${r.played}', style: const TextStyle().tabular),
-                        ),
-                        DataCell(
-                          Text('${r.won}', style: const TextStyle().tabular),
-                        ),
-                        DataCell(
-                          Text('${r.lost}', style: const TextStyle().tabular),
-                        ),
-                        DataCell(
-                          Text(
-                            '${r.points}',
-                            style: const TextStyle(fontWeight: FontWeight.w800)
-                                .tabular,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                  .toList(growable: false),
-            ),
+          clipBehavior: Clip.antiAlias,
+          child: _StandingsTable(
+            tourKey: tourKey,
+            rows: rows,
+            participants: participants,
+            myParticipationKey: myParticipationKey,
+            palette: palette,
           ),
         ),
       ],
