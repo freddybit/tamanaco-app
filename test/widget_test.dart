@@ -408,7 +408,7 @@ void main() {
     expect(find.text('Uso de crédito'), findsNothing);
   });
 
-  testWidgets('TournamentsView renders TabBar in app bar and switches tabs',
+  testWidgets('TournamentsView renders swipeable TabBarView in app bar',
       (tester) async {
     final vm = TournamentsViewModel(
       repository: TournamentsRepository(
@@ -429,16 +429,61 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(TabBarView), findsOneWidget);
     expect(find.byType(SegmentedButton<TournamentsTab>), findsNothing);
     expect(find.text('Mis Torneos'), findsOneWidget);
     expect(find.text('Explorar'), findsOneWidget);
     expect(find.text('Aún no estás inscrito en torneos'), findsOneWidget);
 
-    await tester.tap(find.text('Explorar'));
+    await tester.fling(find.byType(TabBarView), const Offset(-400, 0), 1000);
     await tester.pumpAndSettle();
 
     expect(vm.activeTab, TournamentsTab.explore);
     expect(find.text('Open Tamanaco'), findsOneWidget);
+
+    await tester.fling(find.byType(TabBarView), const Offset(400, 0), 1000);
+    await tester.pumpAndSettle();
+
+    expect(vm.activeTab, TournamentsTab.my);
+    expect(find.text('Aún no estás inscrito en torneos'), findsOneWidget);
+  });
+
+  testWidgets('PendingResultsView renders swipeable TabBarView in app bar',
+      (tester) async {
+    final vm = MatchesViewModel(
+      repository: MatchesRepository(
+        remoteService: _EmptyMatchesRemoteService(),
+        cacheStore: _EmptyCacheStore(),
+      ),
+    );
+    await vm.load();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<MatchesViewModel>.value(
+        value: vm,
+        child: const MaterialApp(
+          home: PendingResultsView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(TabBarView), findsOneWidget);
+    expect(find.byType(SegmentedButton<MatchesTab>), findsNothing);
+    expect(find.text('Sin partidos por jugar'), findsOneWidget);
+
+    await tester.fling(find.byType(TabBarView), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
+
+    expect(vm.activeTab, MatchesTab.results);
+    expect(find.text('Todo al día'), findsOneWidget);
+
+    await tester.tap(find.text('Por jugar (0)'));
+    await tester.pumpAndSettle();
+
+    expect(vm.activeTab, MatchesTab.toPlay);
+    expect(find.text('Sin partidos por jugar'), findsOneWidget);
   });
 
   testWidgets('LoginView renders enlarged Tamanaco logo at width 196',

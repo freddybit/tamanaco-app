@@ -116,6 +116,26 @@ void main() {
     expect(viewModel.status, ViewStatus.empty);
   });
 
+  test('load preloads both tabs with independent status and lists', () async {
+    remote.nextMy = const <PortalTournamentSummary>[];
+    remote.nextExplore = const <PortalTournamentSummary>[_sampleSummary];
+
+    await viewModel.load();
+
+    expect(viewModel.hasLoadedTab(TournamentsTab.my), isTrue);
+    expect(viewModel.hasLoadedTab(TournamentsTab.explore), isTrue);
+    expect(viewModel.statusForTab(TournamentsTab.my), ViewStatus.empty);
+    expect(viewModel.statusForTab(TournamentsTab.explore), ViewStatus.success);
+    expect(viewModel.listForTab(TournamentsTab.my), isEmpty);
+    expect(viewModel.listForTab(TournamentsTab.explore).length, 1);
+
+    await viewModel.selectTab(TournamentsTab.explore);
+    expect(viewModel.activeTab, TournamentsTab.explore);
+    expect(viewModel.status, ViewStatus.success);
+    expect(viewModel.listForTab(TournamentsTab.my), isEmpty);
+    expect(viewModel.statusForTab(TournamentsTab.my), ViewStatus.empty);
+  });
+
   test('offline fallback returns cached tournament detail on transient error', () async {
     final detailJson = <String, Object?>{
       'tournament': _sampleSummary.toJson(),

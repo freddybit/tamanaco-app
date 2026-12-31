@@ -37,12 +37,26 @@ class _TournamentsViewState extends State<TournamentsView>
       vsync: this,
       initialIndex: initialTab == TournamentsTab.explore ? 1 : 0,
     );
+    _tabController.addListener(_handleTabChange);
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_handleTabChange);
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _handleTabChange() {
+    if (_tabController.indexIsChanging) return;
+    final vm = context.read<TournamentsViewModel?>();
+    if (vm == null) return;
+    final tab =
+        _tabController.index == 0 ? TournamentsTab.my : TournamentsTab.explore;
+    if (vm.activeTab != tab) {
+      HapticFeedback.selectionClick();
+      vm.selectTab(tab);
+    }
   }
 
   @override
@@ -53,7 +67,7 @@ class _TournamentsViewState extends State<TournamentsView>
       final vm = context.read<TournamentsViewModel?>();
       final authVm = context.read<AuthViewModel?>();
       if (vm != null &&
-          vm.currentList.isEmpty &&
+          !vm.hasLoadedTab(vm.activeTab) &&
           (authVm?.isAuthenticated ?? false)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) vm.load();
@@ -87,8 +101,6 @@ class _TournamentsViewState extends State<TournamentsView>
         }
       });
     }
-
-    final isMyTab = vm.activeTab == TournamentsTab.my;
 
     return Scaffold(
       appBar: TamanacoAppBar(
@@ -129,53 +141,71 @@ class _TournamentsViewState extends State<TournamentsView>
               onRefresh: isOnline ? vm.load : null,
             ),
             Expanded(
-              child: AsyncStateView(
-                status: vm.status,
-                skeletonPreset: SkeletonPreset.cards,
-                errorMessage: vm.errorMessage,
-                emptyTitle: isMyTab
-                    ? 'Aún no estás inscrito en torneos'
-                    : 'No hay torneos disponibles',
-                emptySubtitle: isMyTab
-                    ? 'Explora los torneos activos en el club y revisa sus fases y tablas.'
-                    : 'Vuelve a consultar más tarde.',
-                emptyIcon: Icons.emoji_events_outlined,
-                emptyActionLabel: isMyTab ? 'Explorar torneos' : null,
-                emptyActionIcon: Icons.explore_outlined,
-                onEmptyAction: isMyTab
-                    ? () {
-                        HapticFeedback.selectionClick();
-                        _tabController.animateTo(1);
-                        vm.selectTab(TournamentsTab.explore);
-                      }
-                    : null,
-                onRetry: vm.load,
-                child: RefreshIndicator(
-                  onRefresh: vm.load,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    child: ListView.builder(
-                      key: ValueKey<TournamentsTab>(vm.activeTab),
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                      itemCount: vm.currentList.length,
-                      itemBuilder: (context, index) {
-                        final tour = vm.currentList[index];
-                        return _TournamentCard(
-                          tournament: tour,
-                          onTap: () => context.push(
-                            '/portal/tournaments/${tour.tourKey}',
-                            extra: tour,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
+              child: TabBarView(
+                controller: _tabController,
+                children: <Widget>[
+                  _buildTournamentTab(context, vm, TournamentsTab.my),
+                  _buildTournamentTab(context, vm, TournamentsTab.explore),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildTournamentTab(
+    BuildContext context,
+    TournamentsViewModel vm,
+    TournamentsTab tab,
+  ) {
+    final isMyTab = tab == TournamentsTab.my;
+    final list = vm.listForTab(tab);
+    final tabStatus = vm.statusForTab(tab);
+
+    return AsyncStateView(
+      status: tabStatus,
+      skeletonPreset: SkeletonPreset.cards,
+      errorMessage: vm.errorForTab(tab),
+      emptyTitle: isMyTab
+          ? 'Aún no estás inscrito en torneos'
+          : 'No hay torneos disponibles',
+      emptySubtitle: isMyTab
+          ? 'Explora los torneos activos en el club y revisa sus fases y tablas.'
+          : 'Vuelve a consultar más tarde.',
+      emptyIcon: Icons.emoji_events_outlined,
+      emptyActionLabel: isMyTab ? 'Explorar torneos' : null,
+      emptyActionIcon: Icons.explore_outlined,
+      onEmptyAction: isMyTab
+          ? () {
+              HapticFeedback.selectionClick();
+              _tabController.animateTo(1);
+              vm.selectTab(TournamentsTab.explore);
+            }
+          : null,
+      onRetry: () => vm.loadTab(tab),
+      child: tabStatus != ViewStatus.success
+          ? const SizedBox.shrink()
+          : RefreshIndicator(
+              onRefresh: () => vm.loadTab(tab),
+              child: ListView.builder(
+                key: PageStorageKey<String>('tournaments-${tab.name}'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                itemCount: list.length,
+                itemBuilder: (context, index) {
+                  final tour = list[index];
+                  return _TournamentCard(
+                    tournament: tour,
+                    onTap: () => context.push(
+                      '/portal/tournaments/${tour.tourKey}',
+                      extra: tour,
+                    ),
+                  );
+                },
+              ),
+            ),
     );
   }
 }

@@ -262,6 +262,22 @@ void main() {
     expect(viewModel.status, ViewStatus.success);
   });
 
+  test('statusForTab returns independent status when one tab is empty', () async {
+    remote.nextPayload = const PendingResultsPayload(
+      awaitingMyConfirmation: <PendingResultItem>[_sampleItem],
+      submittedByMe: <PendingResultItem>[],
+      disputed: <PendingResultItem>[],
+      totalActionable: 1,
+    );
+    remote.nextMyTournaments = const <Map<String, Object?>>[];
+
+    await viewModel.load();
+
+    expect(viewModel.statusForTab(MatchesTab.toPlay), ViewStatus.empty);
+    expect(viewModel.statusForTab(MatchesTab.results), ViewStatus.success);
+    expect(viewModel.status, ViewStatus.empty);
+  });
+
   test('confirmProposal and disputeProposal invoke remote and reload', () async {
     remote.nextPayload = const PendingResultsPayload.empty();
 

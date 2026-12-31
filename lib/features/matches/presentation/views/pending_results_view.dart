@@ -26,8 +26,41 @@ class PendingResultsView extends StatefulWidget {
   State<PendingResultsView> createState() => _PendingResultsViewState();
 }
 
-class _PendingResultsViewState extends State<PendingResultsView> {
+class _PendingResultsViewState extends State<PendingResultsView>
+    with SingleTickerProviderStateMixin {
   bool _requestedLoad = false;
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialTab = context.read<MatchesViewModel?>()?.activeTab;
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: initialTab == MatchesTab.results ? 1 : 0,
+    );
+    _tabController.addListener(_handleTabChange);
+  }
+
+  @override
+  void dispose() {
+    _tabController.removeListener(_handleTabChange);
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _handleTabChange() {
+    if (_tabController.indexIsChanging) return;
+    final vm = context.read<MatchesViewModel?>();
+    if (vm == null) return;
+    final tab =
+        _tabController.index == 0 ? MatchesTab.toPlay : MatchesTab.results;
+    if (vm.activeTab != tab) {
+      HapticFeedback.selectionClick();
+      vm.selectTab(tab);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -60,7 +93,18 @@ class _PendingResultsViewState extends State<PendingResultsView> {
       );
     }
 
-    final isToPlayTab = vm.activeTab == MatchesTab.toPlay;
+    final targetIndex = vm.activeTab == MatchesTab.toPlay ? 0 : 1;
+    if (_tabController.index != targetIndex &&
+        !_tabController.indexIsChanging) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _tabController.index != targetIndex &&
+            !_tabController.indexIsChanging) {
+          _tabController.animateTo(targetIndex);
+        }
+      });
+    }
+
     final resultsCount = vm.payload.awaitingMyConfirmation.length +
         vm.payload.submittedByMe.length +
         vm.payload.disputed.length;
@@ -77,6 +121,22 @@ class _PendingResultsViewState extends State<PendingResultsView> {
               onPressed: vm.load,
             ),
         ],
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: scheme.primary,
+          unselectedLabelColor: AppTheme.textMuted(context),
+          indicatorColor: scheme.primary,
+          onTap: (index) {
+            HapticFeedback.selectionClick();
+            vm.selectTab(
+              index == 0 ? MatchesTab.toPlay : MatchesTab.results,
+            );
+          },
+          tabs: <Tab>[
+            Tab(text: 'Por jugar (${vm.toPlayCount})'),
+            Tab(text: 'Resultados ($resultsCount)'),
+          ],
+        ),
       ),
       body: SafeArea(
         child: Column(
@@ -86,31 +146,6 @@ class _PendingResultsViewState extends State<PendingResultsView> {
               isOnline: isOnline,
               cachedAt: vm.cachedAt,
               onRefresh: isOnline ? vm.load : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<MatchesTab>(
-                  segments: <ButtonSegment<MatchesTab>>[
-                    ButtonSegment<MatchesTab>(
-                      value: MatchesTab.toPlay,
-                      label: Text('Por jugar (${vm.toPlayCount})'),
-                      icon: const Icon(Icons.sports_tennis_outlined),
-                    ),
-                    ButtonSegment<MatchesTab>(
-                      value: MatchesTab.results,
-                      label: Text('Resultados ($resultsCount)'),
-                      icon: const Icon(Icons.check_circle_outline),
-                    ),
-                  ],
-                  selected: <MatchesTab>{vm.activeTab},
-                  onSelectionChanged: (selected) {
-                    HapticFeedback.selectionClick();
-                    vm.selectTab(selected.first);
-                  },
-                ),
-              ),
             ),
             if (vm.actionError != null)
               Container(
@@ -126,36 +161,65 @@ class _PendingResultsViewState extends State<PendingResultsView> {
                 ),
               ),
             Expanded(
-              child: AsyncStateView(
-                status: vm.status,
-                skeletonPreset: SkeletonPreset.cards,
-                errorMessage: vm.errorMessage,
-                emptyTitle: isToPlayTab
-                    ? 'Sin partidos por jugar'
-                    : 'Todo al día',
-                emptySubtitle: isToPlayTab
-                    ? 'Cuando te asignen próximos partidos en un torneo aparecerán aquí.'
-                    : 'No tienes resultados pendientes por confirmar ni en disputa.',
-                emptyIcon: isToPlayTab
-                    ? Icons.sports_tennis_outlined
-                    : Icons.check_circle_outline,
-                onRetry: vm.load,
-                child: vm.status != ViewStatus.success
-                    ? const SizedBox.shrink()
-                    : RefreshIndicator(
-                        onRefresh: vm.load,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          child: isToPlayTab
-                              ? _buildUpcomingList(context, vm, isOnline)
-                              : _buildResultsList(context, vm, isOnline),
-                        ),
-                      ),
+              child: TabBarView(
+                controller: _tabController,
+                children: <Widget>[
+                  _buildUpcomingTab(context, vm, isOnline),
+                  _buildResultsTab(context, vm, isOnline),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildUpcomingTab(
+    BuildContext context,
+    MatchesViewModel vm,
+    bool isOnline,
+  ) {
+    final tabStatus = vm.statusForTab(MatchesTab.toPlay);
+    return AsyncStateView(
+      status: tabStatus,
+      skeletonPreset: SkeletonPreset.cards,
+      errorMessage: vm.errorMessage,
+      emptyTitle: 'Sin partidos por jugar',
+      emptySubtitle:
+          'Cuando te asignen próximos partidos en un torneo aparecerán aquí.',
+      emptyIcon: Icons.sports_tennis_outlined,
+      onRetry: vm.load,
+      child: tabStatus != ViewStatus.success
+          ? const SizedBox.shrink()
+          : RefreshIndicator(
+              onRefresh: vm.load,
+              child: _buildUpcomingList(context, vm, isOnline),
+            ),
+    );
+  }
+
+  Widget _buildResultsTab(
+    BuildContext context,
+    MatchesViewModel vm,
+    bool isOnline,
+  ) {
+    final tabStatus = vm.statusForTab(MatchesTab.results);
+    return AsyncStateView(
+      status: tabStatus,
+      skeletonPreset: SkeletonPreset.cards,
+      errorMessage: vm.errorMessage,
+      emptyTitle: 'Todo al día',
+      emptySubtitle:
+          'No tienes resultados pendientes por confirmar ni en disputa.',
+      emptyIcon: Icons.check_circle_outline,
+      onRetry: vm.load,
+      child: tabStatus != ViewStatus.success
+          ? const SizedBox.shrink()
+          : RefreshIndicator(
+              onRefresh: vm.load,
+              child: _buildResultsList(context, vm, isOnline),
+            ),
     );
   }
 
@@ -172,8 +236,9 @@ class _PendingResultsViewState extends State<PendingResultsView> {
     final remaining = matches.skip(1).toList(growable: false);
 
     return ListView(
-      key: const ValueKey<String>('matches-upcoming-list'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      key: const PageStorageKey<String>('matches-upcoming-list'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       children: <Widget>[
         _NextMatchHeroCard(
           item: heroMatch,
@@ -212,9 +277,13 @@ class _PendingResultsViewState extends State<PendingResultsView> {
     MatchesViewModel vm,
     bool isOnline,
   ) {
+    if (vm.payload.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return ListView(
-      key: const ValueKey<String>('matches-results-list'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      key: const PageStorageKey<String>('matches-results-list'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       children: <Widget>[
         if (vm.payload.awaitingMyConfirmation.isNotEmpty) ...<Widget>[
           _SectionHeader(

@@ -36,7 +36,9 @@ final class MatchesViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get actionError => _actionError;
 
-  ViewStatus get status {
+  ViewStatus get status => statusForTab(_activeTab);
+
+  ViewStatus statusForTab(MatchesTab tab) {
     if (_isLoading || !_hasLoaded) {
       return ViewStatus.loading;
     }
@@ -45,10 +47,10 @@ final class MatchesViewModel extends ChangeNotifier {
         _payload.isEmpty) {
       return ViewStatus.error;
     }
-    final isCurrentEmpty = _activeTab == MatchesTab.toPlay
+    final isTabEmpty = tab == MatchesTab.toPlay
         ? _upcomingMatches.isEmpty
         : _payload.isEmpty;
-    return isCurrentEmpty ? ViewStatus.empty : ViewStatus.success;
+    return isTabEmpty ? ViewStatus.empty : ViewStatus.success;
   }
 
   void selectTab(MatchesTab tab) {
