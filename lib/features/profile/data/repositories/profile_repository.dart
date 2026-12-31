@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/storage/local_cache_store.dart';
 import '../../domain/models/player_profile.dart';
 import '../dtos/profile_dtos.dart';
+import '../services/profile_photo_picker_service.dart';
 import '../services/profile_remote_service.dart';
 
 final class ProfileSnapshot {
@@ -96,6 +98,25 @@ final class ProfileRepository {
     } catch (_) {
       return _readCachedClubs();
     }
+  }
+
+  Future<UploadedPlayerPhoto> uploadPlayerPhoto({
+    required Uint8List bytes,
+    void Function(double progress)? onProgress,
+  }) async {
+    final presign = await _remoteService.presignPlayerPhotoUpload(
+      fileSize: bytes.length,
+    );
+    await _remoteService.uploadBytesToPresignedUrl(
+      uploadUrl: presign.uploadUrl,
+      bytes: bytes,
+      contentType: presign.contentType,
+      onProgress: onProgress,
+    );
+    return UploadedPlayerPhoto(
+      objectKey: presign.objectKey,
+      publicUrl: presign.publicUrl,
+    );
   }
 
   Future<PlayerProfile> updateMyProfile(UpdateMyProfileRequestDto request) async {

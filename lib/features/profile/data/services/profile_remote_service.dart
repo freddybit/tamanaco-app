@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_exception.dart';
@@ -5,11 +7,25 @@ import '../../../../core/network/json_parsers.dart';
 import '../../domain/models/player_profile.dart';
 import '../dtos/profile_dtos.dart';
 
-/// HTTP service wrapping self-service `/players/me`, `/place`, and `/clubs` endpoints.
+/// HTTP service wrapping self-service `/players/me`, `/storage/presign-upload`,
+/// `/place`, and `/clubs` endpoints.
 class ProfileRemoteService {
-  const ProfileRemoteService({required this._dio});
+  ProfileRemoteService({
+    required this._dio,
+    Dio? rawUploadDio,
+  }) : _rawUploadDio = rawUploadDio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 20),
+                receiveTimeout: const Duration(seconds: 30),
+                sendTimeout: const Duration(seconds: 60),
+              ),
+            );
+
+  static const int maxUploadBytes = 2097152; // 2 MB
 
   final Dio _dio;
+  final Dio _rawUploadDio;
 
   Future<PlayerProfile> getMyProfile() async {
     try {
@@ -78,6 +94,83 @@ class ProfileRemoteService {
           .toList(growable: false);
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<PresignUploadResponseDto> presignPlayerPhotoUpload({
+    required int fileSize,
+  }) async {
+    if (fileSize < 1 || fileSize > maxUploadBytes) {
+      throw const ApiException(
+        kind: ApiErrorKind.validation,
+        message: 'El tamaño de la imagen debe estar entre 1 byte y 2 MB.',
+      );
+    }
+    try {
+      final response = await _dio.post<Map<String, Object?>>(
+        '/storage/presign-upload',
+        data: PresignUploadRequestDto(fileSize: fileSize).toJson(),
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const ApiException(
+          kind: ApiErrorKind.unknown,
+          message: 'No se recibió la URL de subida.',
+        );
+      }
+      final presign = PresignUploadResponseDto.fromJson(data);
+      if (presign.objectKey.trim().isEmpty || presign.uploadUrl.trim().isEmpty) {
+        throw const ApiException(
+          kind: ApiErrorKind.unknown,
+          message: 'La respuesta de subida está incompleta.',
+        );
+      }
+      return presign;
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo preparar la subida de la imagen.',
+      );
+    }
+  }
+
+  /// Uploads raw WebP bytes directly to a presigned storage URL using a clean
+  /// [Dio] client without any JWT `Authorization` header.
+  Future<void> uploadBytesToPresignedUrl({
+    required String uploadUrl,
+    required Uint8List bytes,
+    String contentType = 'image/webp',
+    void Function(double progress)? onProgress,
+  }) async {
+    try {
+      await _rawUploadDio.put<String>(
+        uploadUrl,
+        data: Stream<List<int>>.fromIterable(<List<int>>[bytes]),
+        options: Options(
+          contentType: contentType,
+          headers: <String, Object>{
+            Headers.contentLengthHeader: bytes.length,
+          },
+          responseType: ResponseType.plain,
+        ),
+        onSendProgress: (sent, total) {
+          final denominator = total > 0 ? total : bytes.length;
+          if (denominator > 0) {
+            onProgress?.call((sent / denominator).clamp(0.0, 1.0));
+          }
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo subir la imagen al servidor de almacenamiento.',
+      );
     }
   }
 

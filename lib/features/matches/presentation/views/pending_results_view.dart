@@ -193,9 +193,24 @@ class _PendingResultsViewState extends State<PendingResultsView>
       onRetry: vm.load,
       child: tabStatus != ViewStatus.success
           ? const SizedBox.shrink()
-          : RefreshIndicator(
-              onRefresh: vm.load,
-              child: _buildUpcomingList(context, vm, isOnline),
+          : Column(
+              children: <Widget>[
+                _TournamentFilterBar(
+                  totalCount: vm.toPlayCount,
+                  tournaments: vm.availableUpcomingTournaments,
+                  selectedTourKey: vm.selectedTourKey,
+                  onSelected: (tourKey) {
+                    HapticFeedback.selectionClick();
+                    vm.selectTournamentFilter(tourKey);
+                  },
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: vm.load,
+                    child: _buildUpcomingList(context, vm, isOnline),
+                  ),
+                ),
+              ],
             ),
     );
   }
@@ -229,7 +244,7 @@ class _PendingResultsViewState extends State<PendingResultsView>
     MatchesViewModel vm,
     bool isOnline,
   ) {
-    final matches = vm.upcomingMatches;
+    final matches = vm.filteredUpcomingMatches;
     if (matches.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -239,7 +254,7 @@ class _PendingResultsViewState extends State<PendingResultsView>
     return ListView(
       key: const PageStorageKey<String>('matches-upcoming-list'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       children: <Widget>[
         _NextMatchHeroCard(
           item: heroMatch,
@@ -717,7 +732,11 @@ class _NextMatchHeroCard extends StatelessWidget {
                               foregroundColor: AppTheme.brandNavy,
                             ),
                             icon: const Icon(Icons.edit_note_rounded, size: 20),
-                            label: const Text('Reportar resultado'),
+                            label: const Text(
+                              'Reportar resultado',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       )
@@ -731,7 +750,11 @@ class _NextMatchHeroCard extends StatelessWidget {
                               color: Colors.white.withValues(alpha: 0.6),
                             ),
                           ),
-                          child: const Text('Esperando rival · Ver torneo'),
+                          child: const Text(
+                            'Esperando rival · Ver torneo',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     if (onReport != null) ...<Widget>[
@@ -782,6 +805,75 @@ class _NextMatchHeroCard extends StatelessWidget {
   }
 }
 
+class _TournamentFilterBar extends StatelessWidget {
+  const _TournamentFilterBar({
+    required this.totalCount,
+    required this.tournaments,
+    required this.selectedTourKey,
+    required this.onSelected,
+  });
+
+  final int totalCount;
+  final List<UpcomingTournamentFilter> tournaments;
+  final int? selectedTourKey;
+  final ValueChanged<int?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: double.infinity,
+      child: SingleChildScrollView(
+        key: const PageStorageKey<String>('upcoming-tournament-filter-bar'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+        child: Row(
+          children: <Widget>[
+            ChoiceChip(
+              key: const ValueKey<String>('upcoming-filter-all'),
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              label: Text('Todos ($totalCount)'),
+              selected: selectedTourKey == null,
+              onSelected: (_) => onSelected(null),
+            ),
+            ...tournaments.map((tour) {
+              final palette = TournamentTheme.fromHex(
+                primaryColor: tour.primaryColor,
+              );
+              final isSelected = selectedTourKey == tour.tourKey;
+              return Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: ChoiceChip(
+                  key: ValueKey<String>('upcoming-filter-${tour.tourKey}'),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  avatar: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: isSelected ? scheme.onPrimaryContainer : palette.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 210),
+                    child: Text(
+                      '${tour.tourName} (${tour.matchCount})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  selected: isSelected,
+                  onSelected: (_) => onSelected(tour.tourKey),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _UpcomingMatchCard extends StatelessWidget {
   const _UpcomingMatchCard({
     required this.item,
@@ -820,166 +912,165 @@ class _UpcomingMatchCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Container(width: 6, color: palette.primary),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: palette.primary, width: 6),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        TournamentLogoImage(
-                          logoUrl: item.logoUrl,
-                          size: 32,
-                          borderRadius: 8,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                item.tourName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.headingColor(context),
-                                ),
-                              ),
-                              Text(
-                                '${item.stageName} · Ronda ${item.roundNumber}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppTheme.textMuted(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            statusLabel,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: statusFg,
-                            ),
-                          ),
-                        ),
-                      ],
+                    TournamentLogoImage(
+                      logoUrl: item.logoUrl,
+                      size: 32,
+                      borderRadius: 8,
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${item.slot1Label} vs ${item.slot2Label}',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary(context),
-                      ),
-                    ),
-                    if (item.scheduledAt != null ||
-                        item.pitchName != null) ...<Widget>[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          if (item.scheduledAt != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(
-                                  Icons.schedule_outlined,
-                                  size: 14,
-                                  color: AppTheme.textMuted(context),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  _NextMatchHeroCard._formatSchedule(
-                                    item.scheduledAt!,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textMuted(context),
-                                  ).tabular,
-                                ),
-                              ],
+                          Text(
+                            item.tourName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.headingColor(context),
                             ),
-                          if (item.pitchName != null)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Icon(
-                                  Icons.sports_tennis_outlined,
-                                  size: 14,
-                                  color: AppTheme.textMuted(context),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  item.pitchName!,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textMuted(context),
-                                  ),
-                                ),
-                              ],
+                          ),
+                          Text(
+                            '${item.stageName} · Ronda ${item.roundNumber}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textMuted(context),
                             ),
+                          ),
                         ],
                       ),
-                    ],
-                    if (onReport != null || onOpenFlyer != null) ...<Widget>[
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: <Widget>[
-                            if (onOpenFlyer != null)
-                              TextButton.icon(
-                                onPressed: onOpenFlyer,
-                                icon:
-                                    const Icon(Icons.image_outlined, size: 18),
-                                label: const Text('Flyer 9:16'),
-                              ),
-                            if (onReport != null)
-                              OfflineGuard(
-                                isOnline: isOnline,
-                                child: OutlinedButton.icon(
-                                  onPressed: isBusy ? null : onReport,
-                                  icon: const Icon(
-                                    Icons.edit_note_rounded,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Reportar'),
-                                ),
-                              ),
-                          ],
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: statusFg,
                         ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 10),
+                Text(
+                  '${item.slot1Label} vs ${item.slot2Label}',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimary(context),
+                  ),
+                ),
+                if (item.scheduledAt != null ||
+                    item.pitchName != null) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      if (item.scheduledAt != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.schedule_outlined,
+                              size: 14,
+                              color: AppTheme.textMuted(context),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _NextMatchHeroCard._formatSchedule(
+                                item.scheduledAt!,
+                              ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textMuted(context),
+                              ).tabular,
+                            ),
+                          ],
+                        ),
+                      if (item.pitchName != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              Icons.sports_tennis_outlined,
+                              size: 14,
+                              color: AppTheme.textMuted(context),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              item.pitchName!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textMuted(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+                if (onReport != null || onOpenFlyer != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        if (onOpenFlyer != null)
+                          TextButton.icon(
+                            onPressed: onOpenFlyer,
+                            icon: const Icon(Icons.image_outlined, size: 18),
+                            label: const Text('Flyer 9:16'),
+                          ),
+                        if (onReport != null)
+                          OfflineGuard(
+                            isOnline: isOnline,
+                            child: OutlinedButton.icon(
+                              onPressed: isBusy ? null : onReport,
+                              icon: const Icon(
+                                Icons.edit_note_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Reportar'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

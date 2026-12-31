@@ -63,6 +63,17 @@ final class _FakeMatchesRemoteService extends MatchesRemoteService {
   }
 
   @override
+  Future<void> submitProposal({
+    required int tourKey,
+    required int matchKey,
+    required String status,
+    int? winnerSlot,
+    List<SetScoreInput>? sets,
+  }) async {
+    if (nextError != null) throw nextError!;
+  }
+
+  @override
   Future<void> updateProposal({
     required int tourKey,
     required int matchKey,
@@ -311,5 +322,245 @@ void main() {
     expect(viewModel.status, ViewStatus.success);
     expect(viewModel.isFromCache, isTrue);
     expect(viewModel.totalActionable, 1);
+  });
+
+  test('extractFromMyTournaments keeps ALL matches per tournament and excludes non-playable rows', () {
+    final extracted = UpcomingMatchItem.extractFromMyTournaments(
+      <Map<String, Object?>>[
+        <String, Object?>{
+          'tourKey': 10,
+          'tourName': 'Open Tamanaco',
+          'modality': 'SINGLES',
+          'primaryColor': '#1C47C6',
+          'myParticipationKey': 7,
+          'stages': <Object?>[
+            <String, Object?>{
+              'tournamentStageKey': 100,
+              'stageName': 'Grupo A',
+              'matches': <Object?>[
+                <String, Object?>{
+                  'matchKey': 1,
+                  'roundNumber': 1,
+                  'status': 'PENDIENTE',
+                  'isBye': false,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 8, 'label': 'Rival 1'},
+                  ],
+                },
+                <String, Object?>{
+                  'matchKey': 2,
+                  'roundNumber': 2,
+                  'status': 'IN_PROGRESS',
+                  'isBye': false,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 9, 'label': 'Rival 2'},
+                  ],
+                },
+                // Duplicate matchKey row should be deduplicated once.
+                <String, Object?>{
+                  'matchKey': 2,
+                  'roundNumber': 2,
+                  'status': 'IN_PROGRESS',
+                  'isBye': false,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 9, 'label': 'Rival 2'},
+                  ],
+                },
+                // Walkover / retired / bye / cancelled / completed must be excluded.
+                <String, Object?>{
+                  'matchKey': 3,
+                  'roundNumber': 3,
+                  'status': 'PENDING',
+                  'isWalkover': true,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 10, 'label': 'Rival WO'},
+                  ],
+                },
+                <String, Object?>{
+                  'matchKey': 4,
+                  'roundNumber': 3,
+                  'status': 'PENDING',
+                  'isRetired': true,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 11, 'label': 'Rival RET'},
+                  ],
+                },
+                <String, Object?>{
+                  'matchKey': 5,
+                  'roundNumber': 3,
+                  'status': 'CANCELLED',
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 12, 'label': 'Rival CAN'},
+                  ],
+                },
+                <String, Object?>{
+                  'matchKey': 6,
+                  'roundNumber': 3,
+                  'status': 'PENDING',
+                  'isBye': true,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                  ],
+                },
+              ],
+            },
+            <String, Object?>{
+              'tournamentStageKey': 101,
+              'stageName': 'Playoffs',
+              'matches': <Object?>[
+                <String, Object?>{
+                  'matchKey': 7,
+                  'roundNumber': 1,
+                  'status': 'PROGRAMADO',
+                  'isBye': false,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 13, 'label': 'Rival QF'},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        <String, Object?>{
+          'tourKey': 20,
+          'tourName': 'Copa Navidad',
+          'modality': 'DOUBLES',
+          'primaryColor': '#15803D',
+          'myParticipationKey': 50,
+          'stages': <Object?>[
+            <String, Object?>{
+              'tournamentStageKey': 200,
+              'stageName': 'Grupo B',
+              'matches': <Object?>[
+                <String, Object?>{
+                  'matchKey': 21,
+                  'roundNumber': 1,
+                  'status': 'EN_JUEGO',
+                  'isBye': false,
+                  'slots': <Object?>[
+                    <String, Object?>{'slotNumber': 1, 'participationKey': 50, 'label': 'Mi Pareja'},
+                    <String, Object?>{'slotNumber': 2, 'participationKey': 51, 'label': 'Pareja B'},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    );
+
+    expect(extracted.map((m) => m.matchKey).toSet(), <int>{1, 2, 7, 21});
+    expect(extracted.where((m) => m.tourKey == 10).length, 3);
+    expect(extracted.where((m) => m.tourKey == 20).length, 1);
+    expect(
+      extracted.firstWhere((m) => m.matchKey == 1).status,
+      'PENDING',
+    );
+    expect(
+      extracted.firstWhere((m) => m.matchKey == 7).status,
+      'PENDING',
+    );
+    expect(
+      extracted.firstWhere((m) => m.matchKey == 21).status,
+      'IN_PROGRESS',
+    );
+  });
+
+  test('tournament filter tracks counts, filters matches, and auto-resets to Todos when empty', () async {
+    remote.nextMyTournaments = <Map<String, Object?>>[
+      <String, Object?>{
+        'tourKey': 10,
+        'tourName': 'Open Tamanaco',
+        'modality': 'SINGLES',
+        'myParticipationKey': 7,
+        'stages': <Object?>[
+          <String, Object?>{
+            'stageName': 'Grupo A',
+            'matches': <Object?>[
+              <String, Object?>{
+                'matchKey': 101,
+                'roundNumber': 1,
+                'status': 'PENDING',
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                  <String, Object?>{'slotNumber': 2, 'participationKey': 8, 'label': 'Rival A'},
+                ],
+              },
+              <String, Object?>{
+                'matchKey': 102,
+                'roundNumber': 2,
+                'status': 'PENDING',
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 7, 'label': 'Yo'},
+                  <String, Object?>{'slotNumber': 2, 'participationKey': 9, 'label': 'Rival B'},
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      <String, Object?>{
+        'tourKey': 20,
+        'tourName': 'Copa Navidad',
+        'modality': 'SINGLES',
+        'myParticipationKey': 30,
+        'stages': <Object?>[
+          <String, Object?>{
+            'stageName': 'Llave Principal',
+            'matches': <Object?>[
+              <String, Object?>{
+                'matchKey': 201,
+                'roundNumber': 1,
+                'status': 'PENDING',
+                'slots': <Object?>[
+                  <String, Object?>{'slotNumber': 1, 'participationKey': 30, 'label': 'Yo'},
+                  <String, Object?>{'slotNumber': 2, 'participationKey': 31, 'label': 'Rival C'},
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+
+    await viewModel.load();
+
+    expect(viewModel.toPlayCount, 3);
+    expect(viewModel.selectedTourKey, isNull);
+    expect(
+      viewModel.availableUpcomingTournaments.map((t) => '${t.tourName}:${t.matchCount}').toList(),
+      const <String>['Copa Navidad:1', 'Open Tamanaco:2'],
+    );
+
+    viewModel.selectTournamentFilter(20);
+    expect(viewModel.selectedTourKey, 20);
+    expect(viewModel.filteredUpcomingMatches.map((m) => m.matchKey).toList(), <int>[201]);
+
+    // Simulate reporting/removing the only match in tourKey 20 -> reload resets to Todos.
+    remote.nextMyTournaments = <Map<String, Object?>>[
+      remote.nextMyTournaments.first,
+    ];
+    await viewModel.submitProposal(
+      tourKey: 20,
+      matchKey: 201,
+      status: 'COMPLETED',
+      sets: const <SetScoreInput>[
+        SetScoreInput(setNumber: 1, gamesPlayerOne: 6, gamesPlayerTwo: 2),
+      ],
+    );
+
+    expect(viewModel.selectedTourKey, isNull);
+    expect(viewModel.filteredUpcomingMatches.map((m) => m.matchKey).toList(), <int>[101, 102]);
+
+    // Selecting a missing tourKey falls back immediately to Todos.
+    viewModel.selectTournamentFilter(999);
+    expect(viewModel.selectedTourKey, isNull);
   });
 }

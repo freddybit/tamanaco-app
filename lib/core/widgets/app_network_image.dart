@@ -35,6 +35,11 @@ String? resolveRemoteImageUrl(String? rawUrl) {
   return null;
 }
 
+/// Returns an [ImageProvider] for `http(s)://` URLs or `data:image/...` URIs,
+/// or `null` when [rawUrl] cannot be resolved to a displayable image.
+ImageProvider<Object>? resolveRemoteImageProvider(String? rawUrl) =>
+    _imageProviderFor(rawUrl);
+
 ImageProvider<Object>? _imageProviderFor(String? rawUrl) {
   final resolved = resolveRemoteImageUrl(rawUrl);
   if (resolved == null) return null;

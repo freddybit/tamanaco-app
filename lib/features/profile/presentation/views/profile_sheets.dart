@@ -1,10 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/network/api_exception.dart';
 import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/offline_guard.dart';
 import '../../data/dtos/profile_dtos.dart';
+import '../../data/services/profile_photo_picker_service.dart';
+import '../../domain/models/place_hierarchy.dart';
 import '../../domain/models/player_profile.dart';
 import '../view_models/profile_view_model.dart';
 
@@ -64,6 +70,71 @@ final class _PhoneControllers {
   }
 }
 
+final class _PhotoSlotDraft {
+  _PhotoSlotDraft({
+    required this.objectKey,
+    required this.previewUrl,
+  });
+
+  String? objectKey;
+  String? previewUrl;
+  Uint8List? previewBytes;
+  bool isDirty = false;
+  PhotoUploadStage stage = PhotoUploadStage.idle;
+  double progress = 0;
+  String? errorMessage;
+
+  bool get isBusy =>
+      stage == PhotoUploadStage.compressing ||
+      stage == PhotoUploadStage.uploading;
+
+  bool get hasPhoto {
+    if (previewBytes != null && previewBytes!.isNotEmpty) return true;
+    final url = previewUrl?.trim();
+    if (url != null && url.isNotEmpty) return true;
+    final key = objectKey?.trim();
+    return key != null && key.isNotEmpty;
+  }
+
+  _PhotoSlotSnapshot snapshot() => _PhotoSlotSnapshot(
+        objectKey: objectKey,
+        previewUrl: previewUrl,
+        previewBytes: previewBytes,
+        isDirty: isDirty,
+      );
+
+  void restore(_PhotoSlotSnapshot snap) {
+    objectKey = snap.objectKey;
+    previewUrl = snap.previewUrl;
+    previewBytes = snap.previewBytes;
+    isDirty = snap.isDirty;
+  }
+
+  void markRemoved() {
+    objectKey = null;
+    previewUrl = null;
+    previewBytes = null;
+    isDirty = true;
+    stage = PhotoUploadStage.idle;
+    progress = 0;
+    errorMessage = null;
+  }
+}
+
+final class _PhotoSlotSnapshot {
+  const _PhotoSlotSnapshot({
+    required this.objectKey,
+    required this.previewUrl,
+    required this.previewBytes,
+    required this.isDirty,
+  });
+
+  final String? objectKey;
+  final String? previewUrl;
+  final Uint8List? previewBytes;
+  final bool isDirty;
+}
+
 class _EditProfileSheet extends StatefulWidget {
   const _EditProfileSheet({
     required this.profile,
@@ -96,7 +167,20 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
   late String _docType =
       _normalizeDocType(widget.profile.identityDocument?.type);
   late String? _birthday = widget.profile.formattedBirthday;
-  late int? _placeKey = widget.profile.placeKey;
+
+  int? _selectedStateKey;
+  int? _selectedMunicipalityKey;
+  bool _placeSelectionInitialized = false;
+
+  late final _PhotoSlotDraft _photoOne = _PhotoSlotDraft(
+    objectKey: widget.profile.photoOne,
+    previewUrl: widget.profile.photoOneUrl ?? widget.profile.photoOne,
+  );
+  late final _PhotoSlotDraft _photoTwo = _PhotoSlotDraft(
+    objectKey: widget.profile.photoTwo,
+    previewUrl: widget.profile.photoTwoUrl ?? widget.profile.photoTwo,
+  );
+
   late final Set<int> _selectedClubKeys =
       widget.profile.clubs.map((c) => c.clubKey).toSet();
   late final List<_PhoneControllers> _phoneRows = widget.profile.phones
@@ -119,6 +203,22 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     final upper = (raw ?? 'V').trim().toUpperCase();
     if (upper == 'E' || upper == 'P') return upper;
     return 'V';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _initPlaceSelection(widget.places);
+  }
+
+  void _initPlaceSelection(List<PlayerPlaceOption> places) {
+    if (_placeSelectionInitialized || places.isEmpty) return;
+    final hierarchy = PlaceHierarchy(places);
+    if (hierarchy.states.isEmpty) return;
+    final selection = hierarchy.resolveInitialSelection(widget.profile.placeKey);
+    _selectedStateKey = selection.stateKey;
+    _selectedMunicipalityKey = selection.municipalityKey;
+    _placeSelectionInitialized = true;
   }
 
   @override
@@ -166,12 +266,129 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     });
   }
 
+  Future<void> _chooseAndUploadPhoto(_PhotoSlotDraft slot, int slotNumber) async {
+    if (slot.isBusy) return;
+    final source = await showModalBottomSheet<ProfilePhotoSource>(
+      context: context,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Text(
+                  'Elegir foto $slotNumber',
+                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.headingColor(sheetContext),
+                      ),
+                ),
+              ),
+              ListTile(
+                key: const ValueKey<String>('photo-source-gallery'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Galería'),
+                onTap: () => Navigator.of(sheetContext).pop(
+                  ProfilePhotoSource.gallery,
+                ),
+              ),
+              ListTile(
+                key: const ValueKey<String>('photo-source-camera'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Cámara'),
+                onTap: () => Navigator.of(sheetContext).pop(
+                  ProfilePhotoSource.camera,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    final vm = context.read<ProfileViewModel>();
+    final previous = slot.snapshot();
+
+    try {
+      final uploaded = await vm.pickAndUploadPhoto(
+        source: source,
+        onStateChanged: (stage, progress, previewBytes) {
+          if (!mounted) return;
+          setState(() {
+            slot.stage = stage;
+            slot.progress = progress;
+            slot.errorMessage = null;
+            if (previewBytes != null) {
+              slot.previewBytes = previewBytes;
+            }
+          });
+        },
+      );
+      if (!mounted) return;
+      if (uploaded == null) {
+        setState(() {
+          slot.restore(previous);
+          slot.stage = PhotoUploadStage.idle;
+          slot.progress = 0;
+          slot.errorMessage = null;
+        });
+        return;
+      }
+
+      setState(() {
+        slot.objectKey = uploaded.objectKey;
+        slot.previewUrl = uploaded.publicUrl;
+        slot.isDirty = true;
+        slot.stage = PhotoUploadStage.done;
+        slot.progress = 1.0;
+        slot.errorMessage = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        slot.restore(previous);
+        slot.stage = PhotoUploadStage.error;
+        slot.progress = 0;
+        slot.errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        slot.restore(previous);
+        slot.stage = PhotoUploadStage.error;
+        slot.progress = 0;
+        slot.errorMessage = 'No se pudo subir la imagen. Intenta de nuevo.';
+      });
+    }
+  }
+
+  void _removePhoto(_PhotoSlotDraft slot) {
+    if (slot.isBusy) return;
+    setState(slot.markRemoved);
+  }
+
   Future<void> _submit() async {
+    if (_photoOne.isBusy || _photoTwo.isBusy) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final vm = context.read<ProfileViewModel>();
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+
+    final places = vm.places.isNotEmpty ? vm.places : widget.places;
+    final clubs = vm.clubs.isNotEmpty ? vm.clubs : widget.clubs;
+    final hierarchy = PlaceHierarchy(places);
+    final hasPlacesCatalog = places.isNotEmpty && hierarchy.states.isNotEmpty;
 
     final phones = <PlayerPhone>[];
     for (final row in _phoneRows) {
@@ -194,13 +411,22 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         secondLastname: _secondLastname.text,
         sex: _sex,
         birthday: _birthday,
-        placeKey: _placeKey,
-        includePlaceKey: widget.places.isNotEmpty || _placeKey != null,
+        placeKey: hasPlacesCatalog
+            ? PlaceHierarchy.resolvePlaceKeyForSave(
+                stateKey: _selectedStateKey,
+                municipalityKey: _selectedMunicipalityKey,
+              )
+            : widget.profile.placeKey,
+        includePlaceKey: hasPlacesCatalog,
+        photoOne: _photoOne.objectKey,
+        includePhotoOne: _photoOne.isDirty,
+        photoTwo: _photoTwo.objectKey,
+        includePhotoTwo: _photoTwo.isDirty,
         identityDocument: docText.isNotEmpty
             ? PlayerIdentityDocument(type: _docType, docNumber: docText)
             : null,
         phones: phones,
-        clubsKeys: widget.clubs.isNotEmpty
+        clubsKeys: clubs.isNotEmpty
             ? _selectedClubKeys.toList(growable: false)
             : null,
       ),
@@ -221,11 +447,24 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     final places = vm.places.isNotEmpty ? vm.places : widget.places;
     final clubs = vm.clubs.isNotEmpty ? vm.clubs : widget.clubs;
 
-    final validPlaceKeys = places.map((p) => p.placeKey).toSet();
-    final dropdownPlaceValue =
-        (_placeKey != null && validPlaceKeys.contains(_placeKey))
-            ? _placeKey
+    if (!_placeSelectionInitialized && places.isNotEmpty) {
+      _initPlaceSelection(places);
+    }
+
+    final hierarchy = PlaceHierarchy(places);
+    final states = hierarchy.states;
+    final validStateKeys = states.map((s) => s.placeKey).toSet();
+    final dropdownStateValue =
+        (_selectedStateKey != null && validStateKeys.contains(_selectedStateKey))
+            ? _selectedStateKey
             : null;
+    final municipalities = hierarchy.municipalitiesForState(dropdownStateValue);
+    final validMunicipalityKeys = municipalities.map((m) => m.placeKey).toSet();
+    final dropdownMunicipalityValue = (_selectedMunicipalityKey != null &&
+            validMunicipalityKeys.contains(_selectedMunicipalityKey))
+        ? _selectedMunicipalityKey
+        : null;
+    final isAnyPhotoBusy = _photoOne.isBusy || _photoTwo.isBusy;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -276,6 +515,42 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 ),
                 const SizedBox(height: 12),
               ],
+              _SectionTitle('Fotos de perfil'),
+              const SizedBox(height: 8),
+              OfflineGuard(
+                isOnline: isOnline,
+                offlineMessage:
+                    'Necesitas conexión a internet para cambiar o eliminar fotos.',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    _PhotoSlotCard(
+                      slotNumber: 1,
+                      title: 'Foto 1',
+                      subtitle: 'Foto principal del perfil',
+                      fullName: widget.profile.fullName,
+                      draft: _photoOne,
+                      useAvatarPlaceholder: true,
+                      enabled: isOnline && !vm.isMutating,
+                      onPick: () => _chooseAndUploadPhoto(_photoOne, 1),
+                      onRemove: () => _removePhoto(_photoOne),
+                    ),
+                    const SizedBox(height: 10),
+                    _PhotoSlotCard(
+                      slotNumber: 2,
+                      title: 'Foto 2',
+                      subtitle: 'Foto secundaria opcional',
+                      fullName: widget.profile.fullName,
+                      draft: _photoTwo,
+                      useAvatarPlaceholder: false,
+                      enabled: isOnline && !vm.isMutating,
+                      onPick: () => _chooseAndUploadPhoto(_photoTwo, 2),
+                      onRemove: () => _removePhoto(_photoTwo),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
               _SectionTitle('Información personal'),
               const SizedBox(height: 8),
               TextFormField(
@@ -399,44 +674,94 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               const SizedBox(height: 16),
               _SectionTitle('Ubicación'),
               const SizedBox(height: 8),
-              if (places.isEmpty)
+              if (places.isEmpty || states.isEmpty)
                 InputDecorator(
                   decoration: const InputDecoration(
-                    labelText: 'Ciudad / Estado',
+                    labelText: 'Estado / Municipio',
                   ),
                   child: Text(
-                    widget.profile.placeName ?? 'Catálogo no disponible sin red',
+                    widget.profile.placeName ??
+                        'Catálogo no disponible sin conexión',
                     style: TextStyle(color: AppTheme.textMuted(context)),
                   ),
                 )
-              else
+              else ...<Widget>[
                 DropdownButtonFormField<int?>(
-                  initialValue: dropdownPlaceValue,
+                  key: const ValueKey<String>('profile-state-dropdown'),
+                  initialValue: dropdownStateValue,
                   isExpanded: true,
-                  decoration:
-                      const InputDecoration(labelText: 'Ciudad / Estado'),
+                  decoration: const InputDecoration(labelText: 'Estado'),
                   items: <DropdownMenuItem<int?>>[
                     const DropdownMenuItem<int?>(
                       value: null,
                       child: Text('Sin especificar'),
                     ),
-                    ...places.map(
-                      (p) => DropdownMenuItem<int?>(
-                        value: p.placeKey,
+                    ...states.map(
+                      (s) => DropdownMenuItem<int?>(
+                        value: s.placeKey,
                         child: Text(
-                          p.displayLabel,
+                          s.name,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
                   ],
-                  onChanged: (value) => setState(() => _placeKey = value),
+                  onChanged: (value) {
+                    final next = hierarchy.onStateChanged(
+                      value,
+                      currentMunicipalityKey: _selectedMunicipalityKey,
+                    );
+                    setState(() {
+                      _selectedStateKey = next.stateKey;
+                      _selectedMunicipalityKey = next.municipalityKey;
+                    });
+                  },
                 ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int?>(
+                  key: ValueKey<String>(
+                    'profile-municipality-dropdown-${dropdownStateValue ?? 'none'}',
+                  ),
+                  initialValue: dropdownMunicipalityValue,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Municipio',
+                    helperText: dropdownStateValue == null
+                        ? 'Selecciona primero un estado'
+                        : (dropdownMunicipalityValue == null
+                            ? 'Opcional: elige un municipio para mayor precisión'
+                            : null),
+                    helperMaxLines: 2,
+                  ),
+                  items: <DropdownMenuItem<int?>>[
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('Sin especificar'),
+                    ),
+                    ...municipalities.map(
+                      (m) => DropdownMenuItem<int?>(
+                        value: m.placeKey,
+                        child: Text(
+                          m.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: dropdownStateValue == null
+                      ? null
+                      : (value) =>
+                          setState(() => _selectedMunicipalityKey = value),
+                ),
+              ],
               const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  _SectionTitle('Teléfonos de contacto'),
+                  const Expanded(
+                    child: _SectionTitle('Teléfonos de contacto'),
+                  ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     onPressed: _addPhone,
                     icon: const Icon(Icons.add, size: 18),
@@ -563,7 +888,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               OfflineGuard(
                 isOnline: isOnline,
                 child: ElevatedButton(
-                  onPressed: vm.isMutating ? null : _submit,
+                  onPressed: (vm.isMutating || isAnyPhotoBusy) ? null : _submit,
                   child: vm.isMutating
                       ? const SizedBox(
                           width: 18,
@@ -579,6 +904,241 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PhotoSlotCard extends StatelessWidget {
+  const _PhotoSlotCard({
+    required this.slotNumber,
+    required this.title,
+    required this.subtitle,
+    required this.fullName,
+    required this.draft,
+    required this.useAvatarPlaceholder,
+    required this.enabled,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final int slotNumber;
+  final String title;
+  final String subtitle;
+  final String fullName;
+  final _PhotoSlotDraft draft;
+  final bool useAvatarPlaceholder;
+  final bool enabled;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
+
+  Widget _buildPreview(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final placeholder = useAvatarPlaceholder
+        ? PlayerAvatar(
+            name: fullName,
+            radius: 34,
+          )
+        : Container(
+            width: 68,
+            height: 68,
+            color: AppTheme.subtleSurface(context),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.add_a_photo_outlined,
+              color: AppTheme.textMuted(context),
+              size: 26,
+            ),
+          );
+
+    if (draft.previewBytes != null && draft.previewBytes!.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.memory(
+          draft.previewBytes!,
+          width: 68,
+          height: 68,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => placeholder,
+        ),
+      );
+    }
+
+    final imageProvider = resolveRemoteImageProvider(draft.previewUrl);
+    if (imageProvider != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image(
+          image: imageProvider,
+          width: 68,
+          height: 68,
+          fit: BoxFit.cover,
+          loadingBuilder: (_, child, progress) =>
+              progress == null ? child : placeholder,
+          errorBuilder: (_, _, _) => placeholder,
+        ),
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 68,
+        height: 68,
+        color: scheme.primaryContainer,
+        alignment: Alignment.center,
+        child: placeholder,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = AppTheme.isDark(context);
+    final successColor =
+        isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.subtleSurface(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.borderColor(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _buildPreview(context),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.headingColor(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textMuted(context),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        OutlinedButton.icon(
+                          key: ValueKey<String>('profile-photo-pick-$slotNumber'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(
+                              AppTheme.minTapTarget,
+                              AppTheme.minTapTarget,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          onPressed:
+                              (enabled && !draft.isBusy) ? onPick : null,
+                          icon: const Icon(
+                            Icons.photo_camera_outlined,
+                            size: 18,
+                          ),
+                          label: Text(draft.hasPhoto ? 'Cambiar' : 'Agregar'),
+                        ),
+                        if (draft.hasPhoto)
+                          TextButton.icon(
+                            key: ValueKey<String>(
+                              'profile-photo-remove-$slotNumber',
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: scheme.error,
+                              minimumSize: const Size(
+                                AppTheme.minTapTarget,
+                                AppTheme.minTapTarget,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                            ),
+                            onPressed:
+                                (enabled && !draft.isBusy) ? onRemove : null,
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            label: const Text('Eliminar'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (draft.stage == PhotoUploadStage.compressing) ...<Widget>[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 4),
+            Text(
+              'Comprimiendo imagen a WebP...',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.textMuted(context),
+              ),
+            ),
+          ] else if (draft.stage == PhotoUploadStage.uploading) ...<Widget>[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(value: draft.progress),
+            const SizedBox(height: 4),
+            Text(
+              'Subiendo foto (${(draft.progress * 100).round()}%)...',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.textMuted(context),
+              ),
+            ),
+          ] else if (draft.stage == PhotoUploadStage.done) ...<Widget>[
+            const SizedBox(height: 8),
+            Row(
+              children: <Widget>[
+                Icon(Icons.check_circle_outline, size: 16, color: successColor),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Foto lista para guardar',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: successColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (draft.stage == PhotoUploadStage.error &&
+              draft.errorMessage != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Text(
+              draft.errorMessage!,
+              style: TextStyle(
+                fontSize: 12,
+                color: scheme.error,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

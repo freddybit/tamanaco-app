@@ -245,6 +245,21 @@ final class PendingResultsPayload {
       };
 }
 
+/// Aggregated tournament filter option shown as a chip in **Por jugar**.
+final class UpcomingTournamentFilter {
+  const UpcomingTournamentFilter({
+    required this.tourKey,
+    required this.tourName,
+    required this.matchCount,
+    this.primaryColor,
+  });
+
+  final int tourKey;
+  final String tourName;
+  final int matchCount;
+  final String? primaryColor;
+}
+
 /// Unplayed match extracted from `GET /tournaments/my-tournaments` where the
 /// player's participation is assigned and status is non-terminal (`PENDING` or `IN_PROGRESS`).
 final class UpcomingMatchItem {
@@ -364,11 +379,23 @@ final class UpcomingMatchItem {
         'hasBothSlots': hasBothSlots,
       };
 
+  static String _normalizeStatus(String raw) {
+    final upper = raw.trim().toUpperCase();
+    if (upper == 'PENDIENTE' || upper == 'PROGRAMADO') {
+      return 'PENDING';
+    }
+    if (upper == 'EN_JUEGO') {
+      return 'IN_PROGRESS';
+    }
+    return upper;
+  }
+
   /// Parses all pending-to-play matches from the raw `GET /tournaments/my-tournaments` list.
   static List<UpcomingMatchItem> extractFromMyTournaments(
     List<Map<String, Object?>> tournaments,
   ) {
     final result = <UpcomingMatchItem>[];
+    final seenMatchKeys = <int>{};
 
     for (final tour in tournaments) {
       final myParKey = jsonNullableInt(tour['myParticipationKey']);
@@ -414,9 +441,13 @@ final class UpcomingMatchItem {
         }
 
         for (final match in rawMatches) {
-          if (jsonBool(match['isBye'])) continue;
+          if (jsonBool(match['isBye']) ||
+              jsonBool(match['isWalkover']) ||
+              jsonBool(match['isRetired'])) {
+            continue;
+          }
 
-          final status = jsonString(match['status']).toUpperCase();
+          final status = _normalizeStatus(jsonString(match['status'], 'PENDING'));
           if (status != 'PENDING' && status != 'IN_PROGRESS') continue;
 
           final slots = jsonMapList(match['slots']);
@@ -439,6 +470,9 @@ final class UpcomingMatchItem {
                   : null;
           if (mySlot == null) continue;
 
+          final matchKey = jsonInt(match['matchKey']);
+          if (matchKey > 0 && !seenMatchKeys.add(matchKey)) continue;
+
           result.add(
             UpcomingMatchItem(
               tourKey: tourKey,
@@ -455,7 +489,7 @@ final class UpcomingMatchItem {
               stageFormat: effectiveFormat,
               stageMaxRound: maxRound,
               roundNumber: jsonInt(match['roundNumber'], 1),
-              matchKey: jsonInt(match['matchKey']),
+              matchKey: matchKey,
               status: status,
               mySlot: mySlot,
               slot1ParticipationKey: s1Key,
@@ -492,7 +526,9 @@ final class UpcomingMatchItem {
       }
       final tCmp = a.tourName.compareTo(b.tourName);
       if (tCmp != 0) return tCmp;
-      return a.roundNumber.compareTo(b.roundNumber);
+      final rCmp = a.roundNumber.compareTo(b.roundNumber);
+      if (rCmp != 0) return rCmp;
+      return a.matchKey.compareTo(b.matchKey);
     });
 
     return result;

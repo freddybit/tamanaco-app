@@ -19,6 +19,7 @@ final class MatchesViewModel extends ChangeNotifier {
   bool _hasLoaded = false;
   PendingResultsPayload _payload = const PendingResultsPayload.empty();
   List<UpcomingMatchItem> _upcomingMatches = const <UpcomingMatchItem>[];
+  int? _selectedTourKey;
   bool _isFromCache = false;
   DateTime? _cachedAt;
   bool _isMutating = false;
@@ -28,6 +29,52 @@ final class MatchesViewModel extends ChangeNotifier {
   MatchesTab get activeTab => _activeTab;
   PendingResultsPayload get payload => _payload;
   List<UpcomingMatchItem> get upcomingMatches => _upcomingMatches;
+  int? get selectedTourKey => _selectedTourKey;
+
+  List<UpcomingTournamentFilter> get availableUpcomingTournaments {
+    final grouped = <int, ({String name, int count, String? primaryColor})>{};
+    for (final match in _upcomingMatches) {
+      final existing = grouped[match.tourKey];
+      if (existing == null) {
+        grouped[match.tourKey] = (
+          name: match.tourName,
+          count: 1,
+          primaryColor: match.primaryColor,
+        );
+      } else {
+        grouped[match.tourKey] = (
+          name: existing.name,
+          count: existing.count + 1,
+          primaryColor: existing.primaryColor ?? match.primaryColor,
+        );
+      }
+    }
+    final list = grouped.entries
+        .map(
+          (entry) => UpcomingTournamentFilter(
+            tourKey: entry.key,
+            tourName: entry.value.name,
+            matchCount: entry.value.count,
+            primaryColor: entry.value.primaryColor,
+          ),
+        )
+        .toList();
+    list.sort((a, b) {
+      final nameCmp = a.tourName.toLowerCase().compareTo(b.tourName.toLowerCase());
+      if (nameCmp != 0) return nameCmp;
+      return a.tourKey.compareTo(b.tourKey);
+    });
+    return List<UpcomingTournamentFilter>.unmodifiable(list);
+  }
+
+  List<UpcomingMatchItem> get filteredUpcomingMatches {
+    final filterKey = _selectedTourKey;
+    if (filterKey == null) return _upcomingMatches;
+    return _upcomingMatches
+        .where((m) => m.tourKey == filterKey)
+        .toList(growable: false);
+  }
+
   int get toPlayCount => _upcomingMatches.length;
   int get totalActionable => _payload.totalActionable;
   bool get isFromCache => _isFromCache;
@@ -59,6 +106,24 @@ final class MatchesViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectTournamentFilter(int? tourKey) {
+    final normalized =
+        (tourKey != null && _upcomingMatches.any((m) => m.tourKey == tourKey))
+            ? tourKey
+            : null;
+    if (_selectedTourKey == normalized) return;
+    _selectedTourKey = normalized;
+    notifyListeners();
+  }
+
+  void _reconcileSelectedTournament() {
+    final current = _selectedTourKey;
+    if (current != null &&
+        !_upcomingMatches.any((m) => m.tourKey == current)) {
+      _selectedTourKey = null;
+    }
+  }
+
   Future<void> load() async {
     if (_isLoading) return;
     _isLoading = true;
@@ -78,6 +143,7 @@ final class MatchesViewModel extends ChangeNotifier {
           excludeMatchKeys: activeProposalKeys,
         );
         _upcomingMatches = upcomingRes.matches;
+        _reconcileSelectedTournament();
         fromCache = fromCache || upcomingRes.isFromCache;
         cachedAt ??= upcomingRes.cachedAt;
       } on ApiException catch (e) {
@@ -97,6 +163,7 @@ final class MatchesViewModel extends ChangeNotifier {
       _errorMessage = 'No se pudieron cargar tus partidos.';
       _hasLoaded = true;
     } finally {
+      _reconcileSelectedTournament();
       _isLoading = false;
       notifyListeners();
     }
@@ -182,6 +249,7 @@ final class MatchesViewModel extends ChangeNotifier {
   void clear() {
     _payload = const PendingResultsPayload.empty();
     _upcomingMatches = const <UpcomingMatchItem>[];
+    _selectedTourKey = null;
     _isFromCache = false;
     _isLoading = false;
     _hasLoaded = false;

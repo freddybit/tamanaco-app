@@ -504,6 +504,7 @@ class _IdentityCard extends StatelessWidget {
     final p = profile;
     final scheme = Theme.of(context).colorScheme;
     final photoUrl = p?.photoOneUrl;
+    final secondaryPhotoProvider = resolveRemoteImageProvider(p?.photoTwoUrl);
     final canZoom = resolveRemoteImageUrl(photoUrl) != null;
 
     final detailRows = <Widget>[
@@ -610,6 +611,42 @@ class _IdentityCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (secondaryPhotoProvider != null) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Semantics(
+                        button: true,
+                        label: 'Ver segunda foto de perfil',
+                        child: GestureDetector(
+                          key: const ValueKey<String>('profile-secondary-photo'),
+                          onTap: () => showPhotoLightbox(
+                            context,
+                            imageUrl: p!.photoTwoUrl!,
+                            title: fullName,
+                          ),
+                          child: Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppTheme.borderColor(context),
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Image(
+                              image: secondaryPhotoProvider,
+                              width: 52,
+                              height: 52,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.photo_outlined,
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 if (detailRows.isNotEmpty) ...<Widget>[

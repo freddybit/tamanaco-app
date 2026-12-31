@@ -4,13 +4,18 @@ import '../../../../core/network/api_exception.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../data/dtos/profile_dtos.dart';
 import '../../data/repositories/profile_repository.dart';
+import '../../data/services/profile_photo_picker_service.dart';
 import '../../domain/models/player_profile.dart';
 
 /// MVVM ViewModel for self-service player profile, stats, streaks, and match history.
 final class ProfileViewModel extends ChangeNotifier {
-  ProfileViewModel({required this._repository});
+  ProfileViewModel({
+    required this._repository,
+    ProfilePhotoPicker? photoPicker,
+  }) : _photoPicker = photoPicker ?? DeviceProfilePhotoPicker();
 
   final ProfileRepository _repository;
+  final ProfilePhotoPicker _photoPicker;
 
   ViewStatus _status = ViewStatus.loading;
   PlayerProfile? _profile;
@@ -60,6 +65,43 @@ final class ProfileViewModel extends ChangeNotifier {
     } finally {
       _isFetching = false;
       notifyListeners();
+    }
+  }
+
+  Future<UploadedPlayerPhoto?> pickAndUploadPhoto({
+    required ProfilePhotoSource source,
+    void Function(
+      PhotoUploadStage stage,
+      double progress,
+      Uint8List? previewBytes,
+    )? onStateChanged,
+  }) async {
+    onStateChanged?.call(PhotoUploadStage.compressing, 0, null);
+    try {
+      final compressed = await _photoPicker.pickAndCompress(source);
+      if (compressed == null) {
+        onStateChanged?.call(PhotoUploadStage.idle, 0, null);
+        return null;
+      }
+
+      onStateChanged?.call(PhotoUploadStage.uploading, 0, compressed.bytes);
+      final uploaded = await _repository.uploadPlayerPhoto(
+        bytes: compressed.bytes,
+        onProgress: (progress) => onStateChanged?.call(
+          PhotoUploadStage.uploading,
+          progress,
+          compressed.bytes,
+        ),
+      );
+      onStateChanged?.call(PhotoUploadStage.done, 1.0, compressed.bytes);
+      return uploaded;
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        kind: ApiErrorKind.unknown,
+        message: 'No se pudo subir la fotografía.',
+      );
     }
   }
 

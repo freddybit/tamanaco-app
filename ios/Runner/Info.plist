@@ -71,5 +71,9 @@
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Tamanaco necesita acceso a la cámara para tomar tus fotos de perfil.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Tamanaco necesita acceso a tu galería para seleccionar tus fotos de perfil.</string>
 </dict>
 </plist>
