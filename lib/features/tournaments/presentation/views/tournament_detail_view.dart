@@ -455,11 +455,11 @@ class _GroupsTab extends StatelessWidget {
     };
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       children: standingsByStage.expand((stageSt) {
         return <Widget>[
           Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
             child: Text(
               stageSt.stageName,
               style: TextStyle(
@@ -522,20 +522,24 @@ class _GroupsTab extends StatelessWidget {
                     participants: participants,
                     myParticipationKey: myParticipationKey,
                     palette: palette,
+                    standingContextLabel: group.groupName,
                     appliedTiebreakers: stageSt.appliedTiebreakers,
                   ),
                   if (group.rows.length >= 2 && groupMatches.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Text(
-                            'Matriz cruzada',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textMuted(context),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 2),
+                            child: Text(
+                              'Matriz cruzada',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.textMuted(context),
+                              ),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -563,6 +567,7 @@ class _StandingsTable extends StatelessWidget {
     required this.participants,
     this.myParticipationKey,
     required this.palette,
+    this.standingContextLabel,
     this.appliedTiebreakers = const <String>[],
   });
 
@@ -571,10 +576,13 @@ class _StandingsTable extends StatelessWidget {
   final List<PortalParticipant> participants;
   final int? myParticipationKey;
   final TournamentTheme palette;
+  final String? standingContextLabel;
   final List<String> appliedTiebreakers;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final green = isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
     final participantByKey = <int, PortalParticipant>{
       for (final p in participants) p.partKey: p,
     };
@@ -584,12 +592,15 @@ class _StandingsTable extends StatelessWidget {
       color: AppTheme.textMuted(context),
     );
     final borderColor = AppTheme.borderColor(context);
+    final hasQualified = rows.any((r) => r.qualified);
+    final hasBestRunnerUp =
+        rows.any((r) => r.qualifiedVia == 'BEST_RUNNER_UP');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          padding: const EdgeInsets.fromLTRB(14, 6, 10, 8),
           child: Row(
             children: <Widget>[
               SizedBox(
@@ -606,23 +617,26 @@ class _StandingsTable extends StatelessWidget {
               ),
               SizedBox(
                 width: 34,
-                child: Text('PJ', textAlign: TextAlign.right, style: headerStyle),
+                child:
+                    Text('PJ', textAlign: TextAlign.right, style: headerStyle),
               ),
               SizedBox(
                 width: 44,
-                child: Text('Dif', textAlign: TextAlign.right, style: headerStyle),
+                child:
+                    Text('Dif', textAlign: TextAlign.right, style: headerStyle),
               ),
               SizedBox(
                 width: 38,
-                child: Text('Pts', textAlign: TextAlign.right, style: headerStyle),
+                child:
+                    Text('Pts', textAlign: TextAlign.right, style: headerStyle),
               ),
-              const SizedBox(width: 20),
+              const SizedBox(width: 18),
             ],
           ),
         ),
         Divider(height: 1, color: borderColor),
         for (var i = 0; i < rows.length; i++) ...<Widget>[
-          _StandingRowTile(
+          _StandingRowItem(
             row: rows[i],
             tourKey: tourKey,
             participant: rows[i].participationKey != null
@@ -631,22 +645,55 @@ class _StandingsTable extends StatelessWidget {
             isMe: myParticipationKey != null &&
                 rows[i].participationKey == myParticipationKey,
             palette: palette,
+            standingContextLabel: standingContextLabel,
             appliedTiebreakers: appliedTiebreakers,
           ),
           if (i < rows.length - 1) Divider(height: 1, color: borderColor),
+        ],
+        if (hasQualified) ...<Widget>[
+          Divider(height: 1, color: borderColor),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: green,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    hasBestRunnerUp
+                        ? 'Clasifica a la siguiente fase · M2° Mejor segundo'
+                        : 'Clasifica a la siguiente fase',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textMuted(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ],
     );
   }
 }
 
-class _StandingRowTile extends StatefulWidget {
-  const _StandingRowTile({
+class _StandingRowItem extends StatelessWidget {
+  const _StandingRowItem({
     required this.row,
     required this.tourKey,
     this.participant,
     required this.isMe,
     required this.palette,
+    this.standingContextLabel,
     required this.appliedTiebreakers,
   });
 
@@ -655,24 +702,37 @@ class _StandingRowTile extends StatefulWidget {
   final PortalParticipant? participant;
   final bool isMe;
   final TournamentTheme palette;
+  final String? standingContextLabel;
   final List<String> appliedTiebreakers;
 
   @override
-  State<_StandingRowTile> createState() => _StandingRowTileState();
-}
-
-class _StandingRowTileState extends State<_StandingRowTile> {
-  bool _expanded = false;
-
-  @override
   Widget build(BuildContext context) {
-    final row = widget.row;
     final scheme = Theme.of(context).colorScheme;
     final isDark = AppTheme.isDark(context);
     final green = isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
+    final qualifiedBg =
+        isDark ? const Color(0xFF0F2E20) : const Color(0xFFE6F7ED);
     final danger = isDark ? AppTheme.darkDanger : AppTheme.brandDanger;
     final warning = isDark ? AppTheme.darkWarning : AppTheme.brandWarning;
     final muted = AppTheme.textMuted(context);
+
+    final rowBg = row.qualified
+        ? qualifiedBg
+        : row.isTied
+            ? (isDark ? AppTheme.darkWarningSoft : AppTheme.brandWarningSoft)
+            : isMe
+                ? (isDark
+                    ? AppTheme.darkPrimarySoft
+                    : AppTheme.brandPrimarySoft)
+                : Colors.transparent;
+
+    final barColor = row.qualified
+        ? green
+        : row.isTied
+            ? warning
+            : isMe
+                ? scheme.primary
+                : Colors.transparent;
 
     final diffColor = row.gamesDiff > 0
         ? green
@@ -680,333 +740,177 @@ class _StandingRowTileState extends State<_StandingRowTile> {
             ? danger
             : muted;
 
-    final hasExtraDetails = row.qualified ||
-        row.isTied ||
-        row.manualTiebreakRank != null ||
-        row.walkoverWins > 0 ||
-        row.walkoverLosses > 0 ||
-        widget.appliedTiebreakers.isNotEmpty;
-
-    final tileBg = widget.isMe
-        ? (isDark ? AppTheme.darkPrimarySoft : AppTheme.brandPrimarySoft)
-        : Colors.transparent;
-
-    return ColoredBox(
-      color: tileBg,
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          showTrailingIcon: false,
-          tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-          minTileHeight: 46,
-          shape: const Border(),
-          collapsedShape: const Border(),
-          onExpansionChanged: (expanded) {
-            setState(() => _expanded = expanded);
-          },
-          title: Row(
+    return Material(
+      color: rowBg,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          showParticipantStatsSheet(
+            context,
+            tourKey: tourKey,
+            partKey: row.participationKey,
+            participantLabel: row.label,
+            players:
+                participant?.players ?? const <PortalParticipantPlayer>[],
+            palette: palette,
+            standingRow: row,
+            standingContextLabel: standingContextLabel,
+            appliedTiebreakers: appliedTiebreakers,
+          );
+        },
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              SizedBox(
-                width: 28,
-                child: Text(
-                  '${row.position}',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: row.qualified
-                        ? scheme.secondary
-                        : AppTheme.headingColor(context),
-                  ).tabular,
-                ),
-              ),
+              Container(width: 4, color: barColor),
               Expanded(
-                child: Text(
-                  row.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: (row.qualified || widget.isMe)
-                        ? FontWeight.w800
-                        : FontWeight.w600,
-                    color: widget.isMe
-                        ? scheme.primary
-                        : AppTheme.textPrimary(context),
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 34,
-                child: Text(
-                  '${row.played}',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textPrimary(context),
-                  ).tabular,
-                ),
-              ),
-              SizedBox(
-                width: 44,
-                child: Text(
-                  _signedInt(row.gamesDiff),
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: diffColor,
-                  ).tabular,
-                ),
-              ),
-              SizedBox(
-                width: 38,
-                child: Text(
-                  '${row.points}',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.headingColor(context),
-                  ).tabular,
-                ),
-              ),
-              SizedBox(
-                width: 20,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: AnimatedRotation(
-                    turns: _expanded ? 0.5 : 0.0,
-                    duration: const Duration(milliseconds: 180),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: muted,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Row(
+                      children: <Widget>[
+                        SizedBox(
+                          width: 28,
+                          child: row.qualified
+                              ? Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: green,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '${row.position}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ).tabular,
+                                    ),
+                                  ),
+                                )
+                              : Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: Text(
+                                      '${row.position}',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppTheme.headingColor(context),
+                                      ).tabular,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        Expanded(
+                          child: Row(
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  row.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: (row.qualified || isMe)
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: isMe
+                                        ? scheme.primary
+                                        : AppTheme.headingColor(context),
+                                  ),
+                                ),
+                              ),
+                              if (isMe)
+                                Text(
+                                  ' · Tú',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: scheme.primary,
+                                  ),
+                                ),
+                              if (row.qualifiedVia == 'BEST_RUNNER_UP')
+                                Text(
+                                  ' · M2°',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: green,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(
+                          width: 34,
+                          child: Text(
+                            '${row.played}',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textPrimary(context),
+                            ).tabular,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 44,
+                          child: Text(
+                            _signedInt(row.gamesDiff),
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: diffColor,
+                            ).tabular,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 38,
+                          child: Text(
+                            '${row.points}',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: row.qualified
+                                  ? green
+                                  : AppTheme.headingColor(context),
+                            ).tabular,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 18,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 16,
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          children: <Widget>[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.subtleSurface(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.borderColor(context)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _MiniStatCell(
-                          label: 'Partidos',
-                          value: '${row.won}G - ${row.lost}P',
-                          subtitle: '${row.winPct.toStringAsFixed(0)}% vic.',
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MiniStatCell(
-                          label: 'Sets',
-                          value: '${row.setsWon}G - ${row.setsLost}P',
-                          subtitle: 'Dif. ${_signedInt(row.setsDiff)}',
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MiniStatCell(
-                          label: 'Games',
-                          value: '${row.gamesWon}G - ${row.gamesLost}P',
-                          subtitle: 'Dif. ${_signedInt(row.gamesDiff)}',
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (hasExtraDetails) ...<Widget>[
-                    const SizedBox(height: 10),
-                    Divider(height: 1, color: AppTheme.borderColor(context)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        if (row.qualified)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                Icons.verified_rounded,
-                                size: 14,
-                                color: green,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                row.qualifiedVia == 'BEST_RUNNER_UP'
-                                    ? 'Clasificado (Mejor 2°)'
-                                    : 'Clasificado',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: green,
-                                ),
-                              ),
-                            ],
-                          ),
-                        if (row.isTied)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Icon(
-                                Icons.balance_rounded,
-                                size: 14,
-                                color: warning,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Empate en posición',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: warning,
-                                ),
-                              ),
-                            ],
-                          ),
-                        if (row.manualTiebreakRank != null)
-                          Text(
-                            'Desempate manual #${row.manualTiebreakRank}',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textPrimary(context),
-                            ).tabular,
-                          ),
-                        if (row.walkoverWins > 0 || row.walkoverLosses > 0)
-                          Text(
-                            'W.O.: ${row.walkoverWins}G - ${row.walkoverLosses}P',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppTheme.textPrimary(context),
-                            ).tabular,
-                          ),
-                      ],
-                    ),
-                    if (widget.appliedTiebreakers.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Desempate: ${_formatTiebreakers(widget.appliedTiebreakers)}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: muted,
-                        ),
-                      ),
-                    ],
-                  ],
-                  if (row.participationKey != null) ...<Widget>[
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () => showParticipantStatsSheet(
-                          context,
-                          tourKey: widget.tourKey,
-                          partKey: row.participationKey!,
-                          participantLabel: row.label,
-                          players: widget.participant?.players ??
-                              const <PortalParticipantPlayer>[],
-                          palette: widget.palette,
-                        ),
-                        icon: const Icon(Icons.bar_chart_rounded, size: 16),
-                        label: const Text('Ver estadísticas del torneo'),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 }
 
-class _MiniStatCell extends StatelessWidget {
-  const _MiniStatCell({
-    required this.label,
-    required this.value,
-    required this.subtitle,
-  });
-
-  final String label;
-  final String value;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textMuted(context),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.headingColor(context),
-          ).tabular,
-        ),
-        Text(
-          subtitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10.5,
-            color: AppTheme.textMuted(context),
-          ).tabular,
-        ),
-      ],
-    );
-  }
-}
-
 String _signedInt(int value) => value > 0 ? '+$value' : '$value';
-
-String _formatTiebreakers(List<String> keys) {
-  return keys.map((key) {
-    return switch (key.toUpperCase()) {
-      'POINTS' => 'Puntos',
-      'HEAD_TO_HEAD' => 'Enfrentamiento directo',
-      'SETS_DIFF' => 'Dif. sets',
-      'SETS_WON' => 'Sets ganados',
-      'SETS_WIN_PCT' => '% sets',
-      'GAMES_DIFF' => 'Dif. games',
-      'GAMES_WON' => 'Games ganados',
-      'GAMES_WIN_PCT' => '% games',
-      'WIN_PCT' => '% victorias',
-      'RANKING' => 'Ranking',
-      _ => key,
-    };
-  }).join(' · ');
-}
 
 class _RoundRobinCrossMatrix extends StatelessWidget {
   const _RoundRobinCrossMatrix({
@@ -1020,10 +924,13 @@ class _RoundRobinCrossMatrix extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = AppTheme.isDark(context);
-    final winBg = isDark ? AppTheme.darkSecondarySoft : AppTheme.brandSecondarySoft;
+    final winBg =
+        isDark ? AppTheme.darkSecondarySoft : AppTheme.brandSecondarySoft;
     final winFg = isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
     final lossBg = isDark ? AppTheme.darkDangerSoft : AppTheme.brandDangerSoft;
     final lossFg = isDark ? AppTheme.darkDanger : AppTheme.brandDanger;
+    final headerBg =
+        isDark ? AppTheme.darkPrimarySoft : AppTheme.brandPrimarySoft;
     final neutralBg = AppTheme.subtleSurface(context);
     final border = AppTheme.borderColor(context);
 
@@ -1050,110 +957,203 @@ class _RoundRobinCrossMatrix extends StatelessWidget {
       return null;
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const FixedColumnWidth(48),
-        columnWidths: const <int, TableColumnWidth>{
-          0: FixedColumnWidth(96),
-        },
-        border: TableBorder.all(color: border, width: 0.8),
-        children: <TableRow>[
-          TableRow(
-            decoration: BoxDecoration(color: neutralBg),
-            children: <Widget>[
-              const Padding(
-                padding: EdgeInsets.all(6),
-                child: Text(
-                  'vs',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                ),
-              ),
-              ...rows.map(
-                (col) => Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Text(
-                    shortLabel(col.label),
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+    String setsFromPerspective(PortalStageMatch match, int? rowKey) {
+      if (match.sets.isEmpty) return '';
+      final isSlot1 = match.slot1ParticipationKey == rowKey;
+      final ordered = List<SetScoreInput>.from(match.sets)
+        ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+      return ordered
+          .map((s) => isSlot1
+              ? '${s.gamesPlayerOne}-${s.gamesPlayerTwo}'
+              : '${s.gamesPlayerTwo}-${s.gamesPlayerOne}')
+          .join(' ');
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width - 44;
+        const minNameColWidth = 104.0;
+        const minCellWidth = 46.0;
+        final minRequiredWidth = minNameColWidth + rows.length * minCellWidth;
+        final fitsWidth = minRequiredWidth <= maxW;
+
+        final columnWidths = <int, TableColumnWidth>{
+          0: fitsWidth
+              ? const FlexColumnWidth(2.1)
+              : const FixedColumnWidth(minNameColWidth),
+          for (var i = 0; i < rows.length; i++)
+            i + 1: fitsWidth
+                ? const FlexColumnWidth(1.0)
+                : const FixedColumnWidth(minCellWidth),
+        };
+
+        final matrixTable = DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: border, width: 0.9),
           ),
-          ...rows.map((row) {
-            return TableRow(
-              children: <Widget>[
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                  child: Text(
-                    row.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                ...rows.map((col) {
-                  if (row.participationKey != null &&
-                      row.participationKey == col.participationKey) {
-                    return Container(
-                      height: 34,
-                      color: border.withValues(alpha: 0.45),
-                      alignment: Alignment.center,
-                      child: const Text('—', style: TextStyle(fontSize: 11)),
-                    );
-                  }
-                  final match = findMatch(
-                    row.participationKey,
-                    col.participationKey,
-                  );
-                  if (match == null || match.winnerParticipationKey == null) {
-                    return Container(
-                      height: 34,
-                      color: neutralBg,
-                      alignment: Alignment.center,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Table(
+              columnWidths: columnWidths,
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              border: TableBorder(
+                horizontalInside: BorderSide(color: border, width: 0.8),
+                verticalInside: BorderSide(color: border, width: 0.8),
+              ),
+              children: <TableRow>[
+                TableRow(
+                  decoration: BoxDecoration(color: headerBg),
+                  children: <Widget>[
+                    Container(
+                      height: 38,
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Text(
-                        '·',
+                        'vs',
                         style: TextStyle(
-                          fontSize: 16,
-                          color: AppTheme.textMuted(context),
-                        ),
-                      ),
-                    );
-                  }
-                  final isWin =
-                      match.winnerParticipationKey == row.participationKey;
-                  return Tooltip(
-                    message: match.scoreLabel ?? '',
-                    child: Container(
-                      height: 34,
-                      color: isWin ? winBg : lossBg,
-                      alignment: Alignment.center,
-                      child: Text(
-                        isWin ? 'G' : 'P',
-                        style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w800,
-                          color: isWin ? winFg : lossFg,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                       ),
                     ),
+                    ...rows.map(
+                      (col) => Container(
+                        height: 38,
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          shortLabel(col.label),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                ...rows.map((row) {
+                  return TableRow(
+                    children: <Widget>[
+                      Container(
+                        height: 46,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          row.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary(context),
+                          ),
+                        ),
+                      ),
+                      ...rows.map((col) {
+                        if (row.participationKey != null &&
+                            row.participationKey == col.participationKey) {
+                          return Container(
+                            height: 46,
+                            color: border.withValues(alpha: 0.35),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '—',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textMuted(context),
+                              ),
+                            ),
+                          );
+                        }
+                        final match = findMatch(
+                          row.participationKey,
+                          col.participationKey,
+                        );
+                        if (match == null ||
+                            match.winnerParticipationKey == null) {
+                          return Container(
+                            height: 46,
+                            color: neutralBg,
+                            alignment: Alignment.center,
+                            child: Text(
+                              '·',
+                              style: TextStyle(
+                                fontSize: 18,
+                                color: AppTheme.textMuted(context),
+                              ),
+                            ),
+                          );
+                        }
+                        final isWin = match.winnerParticipationKey ==
+                            row.participationKey;
+                        final setScore =
+                            setsFromPerspective(match, row.participationKey);
+                        return Tooltip(
+                          message: match.scoreLabel ?? '',
+                          child: Container(
+                            height: 46,
+                            color: isWin ? winBg : lossBg,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3,
+                              vertical: 2,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                  isWin ? 'G' : 'P',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: isWin ? winFg : lossFg,
+                                    height: 1.05,
+                                  ),
+                                ),
+                                if (setScore.isNotEmpty)
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      setScore,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: isWin ? winFg : lossFg,
+                                        height: 1.15,
+                                      ).tabular,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
                   );
                 }),
               ],
-            );
-          }),
-        ],
-      ),
+            ),
+          ),
+        );
+
+        if (fitsWidth) {
+          return SizedBox(width: maxW, child: matrixTable);
+        }
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: minRequiredWidth, child: matrixTable),
+        );
+      },
     );
   }
 }
@@ -1951,7 +1951,7 @@ class _StandingsTab extends StatelessWidget {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       children: <Widget>[
         Card(
           clipBehavior: Clip.antiAlias,
@@ -1961,6 +1961,7 @@ class _StandingsTab extends StatelessWidget {
             participants: participants,
             myParticipationKey: myParticipationKey,
             palette: palette,
+            standingContextLabel: 'Tabla general',
           ),
         ),
       ],

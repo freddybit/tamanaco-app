@@ -176,6 +176,57 @@ final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
   Future<PortalTournamentDetail> getTournamentDetail(int tourKey) async {
     return nextDetail!;
   }
+
+  @override
+  Future<ParticipantTournamentStats> getParticipantStats(
+    int tourKey,
+    int parKey,
+  ) async {
+    return ParticipantTournamentStats.fromJson(<String, Object?>{
+      'tourKey': tourKey,
+      'tourName': 'Open Tamanaco',
+      'modality': 'SINGLES',
+      'participationKey': parKey,
+      'label': 'Carlos Pérez Mendoza',
+      'players': <Object?>[
+        <String, Object?>{
+          'profileKey': 1,
+          'fullName': 'Carlos Pérez Mendoza',
+          'rankingPosition': 1,
+        },
+      ],
+      'totals': <String, Object?>{
+        'played': 1,
+        'won': 1,
+        'lost': 0,
+        'winPct': 100.0,
+        'setsPlayed': 2,
+        'setsWon': 2,
+        'setsLost': 0,
+        'setsDiff': 2,
+        'setsWinPct': 100.0,
+        'gamesPlayed': 18,
+        'gamesWon': 12,
+        'gamesLost': 6,
+        'gamesDiff': 6,
+        'gamesWinPct': 66.7,
+        'walkoverWins': 0,
+        'walkoverLosses': 0,
+        'retiredWins': 0,
+        'retiredLosses': 0,
+        'tiebreaksWon': 0,
+        'tiebreaksLost': 0,
+        'superTiebreaksWon': 0,
+        'superTiebreaksLost': 0,
+        'avgGamesWonPerMatch': 12.0,
+        'avgGamesLostPerMatch': 6.0,
+        'byes': 0,
+        'pending': 0,
+      },
+      'stages': <Object?>[],
+      'matches': <Object?>[],
+    });
+  }
 }
 
 void main() {
@@ -557,7 +608,40 @@ void main() {
         PortalParticipant(partKey: 1, label: 'Carlos Pérez Mendoza'),
         PortalParticipant(partKey: 2, label: 'Luis Alberto Paz'),
       ],
-      stages: <PortalStageSummary>[],
+      stages: <PortalStageSummary>[
+        PortalStageSummary(
+          stageKey: 10,
+          stageName: 'Grupo A',
+          format: 'ROUND_ROBIN',
+          parentStageKey: 1,
+          matches: <PortalStageMatch>[
+            PortalStageMatch(
+              matchKey: 101,
+              roundNumber: 1,
+              status: 'COMPLETED',
+              sideALabel: 'Carlos Pérez Mendoza',
+              sideBLabel: 'Luis Alberto Paz',
+              stageName: 'Grupo A',
+              scoreLabel: '6-2, 6-4',
+              slot1ParticipationKey: 1,
+              slot2ParticipationKey: 2,
+              winnerParticipationKey: 1,
+              sets: <SetScoreInput>[
+                SetScoreInput(
+                  setNumber: 1,
+                  gamesPlayerOne: 6,
+                  gamesPlayerTwo: 2,
+                ),
+                SetScoreInput(
+                  setNumber: 2,
+                  gamesPlayerOne: 6,
+                  gamesPlayerTwo: 4,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
       standingsByStage: <PortalStageStandings>[
         PortalStageStandings(
           stageKey: 1,
@@ -656,21 +740,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DataTable), findsNothing);
+    expect(find.byType(ExpansionTile), findsNothing);
     expect(find.text('#'), findsOneWidget);
     expect(find.text('Jugador'), findsOneWidget);
     expect(find.text('PJ'), findsOneWidget);
     expect(find.text('Dif'), findsOneWidget);
     expect(find.text('Pts'), findsOneWidget);
-    expect(find.byType(ExpansionTile), findsNWidgets(2));
+    expect(find.text('Clasifica a la siguiente fase'), findsOneWidget);
+    expect(find.byType(Table), findsOneWidget);
+    expect(tester.getSize(find.byType(Table)).width, greaterThanOrEqualTo(310));
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Carlos Pérez Mendoza'));
+    await tester.tap(find.text('Carlos Pérez Mendoza').first);
     await tester.pumpAndSettle();
 
+    expect(find.byTooltip('Cerrar'), findsOneWidget);
     expect(find.text('2G - 0P'), findsOneWidget);
     expect(find.text('12G - 6P'), findsOneWidget);
     expect(find.textContaining('Puntos'), findsOneWidget);
-    expect(find.text('Ver estadísticas del torneo'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

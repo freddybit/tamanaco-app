@@ -12,15 +12,19 @@ import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../domain/models/portal_tournament.dart';
 import '../view_models/tournaments_view_model.dart';
 
-/// Opens a scrollable bottom sheet displaying detailed tournament statistics for
-/// a specific participant (`GET /tournaments/portal/:tourKey/participants/:parKey/stats`).
+/// Opens a scrollable bottom sheet displaying standing details and detailed
+/// tournament statistics for a specific participant
+/// (`GET /tournaments/portal/:tourKey/participants/:parKey/stats`).
 Future<void> showParticipantStatsSheet(
   BuildContext context, {
   required int tourKey,
-  required int partKey,
+  int? partKey,
   required String participantLabel,
   List<PortalParticipantPlayer> players = const <PortalParticipantPlayer>[],
   required TournamentTheme palette,
+  PortalStandingRow? standingRow,
+  String? standingContextLabel,
+  List<String> appliedTiebreakers = const <String>[],
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -35,6 +39,9 @@ Future<void> showParticipantStatsSheet(
       participantLabel: participantLabel,
       initialPlayers: players,
       palette: palette,
+      standingRow: standingRow,
+      standingContextLabel: standingContextLabel,
+      appliedTiebreakers: appliedTiebreakers,
     ),
   );
 }
@@ -42,17 +49,23 @@ Future<void> showParticipantStatsSheet(
 class _ParticipantStatsSheet extends StatefulWidget {
   const _ParticipantStatsSheet({
     required this.tourKey,
-    required this.partKey,
+    this.partKey,
     required this.participantLabel,
     required this.initialPlayers,
     required this.palette,
+    this.standingRow,
+    this.standingContextLabel,
+    this.appliedTiebreakers = const <String>[],
   });
 
   final int tourKey;
-  final int partKey;
+  final int? partKey;
   final String participantLabel;
   final List<PortalParticipantPlayer> initialPlayers;
   final TournamentTheme palette;
+  final PortalStandingRow? standingRow;
+  final String? standingContextLabel;
+  final List<String> appliedTiebreakers;
 
   @override
   State<_ParticipantStatsSheet> createState() => _ParticipantStatsSheetState();
@@ -72,6 +85,11 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
   }
 
   Future<void> _load() async {
+    if (widget.partKey == null) {
+      setState(() => _status = ViewStatus.empty);
+      return;
+    }
+
     final vm = context.read<TournamentsViewModel?>();
     if (vm == null) {
       setState(() => _status = ViewStatus.empty);
@@ -86,7 +104,7 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
     try {
       final result = await vm.repository.fetchParticipantStats(
         widget.tourKey,
-        widget.partKey,
+        widget.partKey!,
       );
       if (!mounted) return;
       setState(() {
@@ -198,27 +216,30 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
               isFromCache: _isFromCache,
               isOnline: isOnline,
               cachedAt: _cachedAt,
-              onRefresh: isOnline ? _load : null,
+              onRefresh: isOnline && widget.partKey != null ? _load : null,
             ),
             Expanded(
-              child: AsyncStateView(
-                status: _status,
-                skeletonPreset: SkeletonPreset.detail,
-                errorMessage: _errorMessage,
-                onRetry: _load,
-                child: stats == null
-                    ? const SizedBox.shrink()
-                    : ListView(
-                        controller: scrollController,
-                        padding: const EdgeInsets.all(16),
-                        children: <Widget>[
-                          if (stats.players.isNotEmpty ||
-                              stats.totals.byes > 0 ||
-                              stats.totals.pending > 0) ...<Widget>[
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: <Widget>[
+              child: ListView(
+                controller: scrollController,
+                padding: const EdgeInsets.all(16),
+                children: <Widget>[
+                  if (widget.standingRow != null) ...<Widget>[
+                    _StandingRowModalSummary(
+                      row: widget.standingRow!,
+                      contextLabel: widget.standingContextLabel,
+                      appliedTiebreakers: widget.appliedTiebreakers,
+                    ),
+                    if (widget.partKey != null) const SizedBox(height: 16),
+                  ],
+                  if (widget.partKey != null) ...<Widget>[
+                    if (_status == ViewStatus.success && stats != null) ...<Widget>[
+                      if (stats.players.isNotEmpty ||
+                          stats.totals.byes > 0 ||
+                          stats.totals.pending > 0) ...<Widget>[
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: <Widget>[
                                 ...stats.players.map(
                                   (pl) => Chip(
                                     avatar: Icon(
@@ -460,8 +481,18 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                 ),
                               );
                             }),
-                        ],
+                    ] else if (!(_status == ViewStatus.empty &&
+                        widget.standingRow != null)) ...<Widget>[
+                      AsyncStateView(
+                        status: _status,
+                        skeletonPreset: SkeletonPreset.detail,
+                        errorMessage: _errorMessage,
+                        onRetry: _load,
+                        child: const SizedBox.shrink(),
                       ),
+                    ],
+                  ],
+                ],
               ),
             ),
           ],
@@ -620,4 +651,305 @@ class _MiniMetricBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StandingRowModalSummary extends StatelessWidget {
+  const _StandingRowModalSummary({
+    required this.row,
+    this.contextLabel,
+    this.appliedTiebreakers = const <String>[],
+  });
+
+  final PortalStandingRow row;
+  final String? contextLabel;
+  final List<String> appliedTiebreakers;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+    final green = isDark ? AppTheme.darkSecondary : AppTheme.brandSecondary;
+    final warning = isDark ? AppTheme.darkWarning : AppTheme.brandWarning;
+    final muted = AppTheme.textMuted(context);
+    final qualifiedBg =
+        isDark ? const Color(0xFF0F2E20) : const Color(0xFFE6F7ED);
+
+    final hasExtraDetails = row.qualified ||
+        row.isTied ||
+        row.manualTiebreakRank != null ||
+        row.walkoverWins > 0 ||
+        row.walkoverLosses > 0 ||
+        appliedTiebreakers.isNotEmpty;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      color: row.qualified ? qualifiedBg : AppTheme.cardColor(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: row.qualified
+              ? green.withValues(alpha: 0.45)
+              : row.isTied
+                  ? warning.withValues(alpha: 0.45)
+                  : AppTheme.borderColor(context),
+          width: row.qualified ? 1.4 : 1,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: row.qualified
+                        ? green
+                        : Theme.of(context).colorScheme.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '#${row.position}',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ).tabular,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        contextLabel?.isNotEmpty == true
+                            ? contextLabel!
+                            : 'Posición en tabla',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.headingColor(context),
+                        ),
+                      ),
+                      Text(
+                        'Posición #${row.position} · ${row.played} PJ',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: muted,
+                        ).tabular,
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  '${row.points} Pts',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: row.qualified
+                        ? green
+                        : AppTheme.headingColor(context),
+                  ).tabular,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.cardColor(context).withValues(
+                  alpha: isDark ? 0.55 : 0.85,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.borderColor(context)),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _StandingStatCell(
+                      label: 'Partidos',
+                      value: '${row.won}G - ${row.lost}P',
+                      subtitle: '${row.winPct.toStringAsFixed(0)}% vic.',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StandingStatCell(
+                      label: 'Sets',
+                      value: '${row.setsWon}G - ${row.setsLost}P',
+                      subtitle: 'Dif. ${_signedInt(row.setsDiff)}',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StandingStatCell(
+                      label: 'Games',
+                      value: '${row.gamesWon}G - ${row.gamesLost}P',
+                      subtitle: 'Dif. ${_signedInt(row.gamesDiff)}',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (hasExtraDetails) ...<Widget>[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 12,
+                runSpacing: 6,
+                children: <Widget>[
+                  if (row.qualified)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.verified_rounded,
+                          size: 15,
+                          color: green,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          row.qualifiedVia == 'BEST_RUNNER_UP'
+                              ? 'Clasificado (Mejor 2°)'
+                              : 'Clasificado',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: green,
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (row.isTied)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.balance_rounded,
+                          size: 15,
+                          color: warning,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Empate en posición',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: warning,
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (row.manualTiebreakRank != null)
+                    Text(
+                      'Desempate manual #${row.manualTiebreakRank}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary(context),
+                      ).tabular,
+                    ),
+                  if (row.walkoverWins > 0 || row.walkoverLosses > 0)
+                    Text(
+                      'W.O.: ${row.walkoverWins}G - ${row.walkoverLosses}P',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary(context),
+                      ).tabular,
+                    ),
+                ],
+              ),
+              if (appliedTiebreakers.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  'Desempate: ${_formatTiebreakers(appliedTiebreakers)}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: muted,
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StandingStatCell extends StatelessWidget {
+  const _StandingStatCell({
+    required this.label,
+    required this.value,
+    required this.subtitle,
+  });
+
+  final String label;
+  final String value;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppTheme.textMuted(context),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.headingColor(context),
+          ).tabular,
+        ),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10.5,
+            color: AppTheme.textMuted(context),
+          ).tabular,
+        ),
+      ],
+    );
+  }
+}
+
+String _signedInt(int value) => value > 0 ? '+$value' : '$value';
+
+String _formatTiebreakers(List<String> keys) {
+  return keys.map((key) {
+    return switch (key.toUpperCase()) {
+      'POINTS' => 'Puntos',
+      'HEAD_TO_HEAD' => 'Enfrentamiento directo',
+      'SETS_DIFF' => 'Dif. sets',
+      'SETS_WON' => 'Sets ganados',
+      'SETS_WIN_PCT' => '% sets',
+      'GAMES_DIFF' => 'Dif. games',
+      'GAMES_WON' => 'Games ganados',
+      'GAMES_WIN_PCT' => '% games',
+      'WIN_PCT' => '% victorias',
+      'RANKING' => 'Ranking',
+      _ => key,
+    };
+  }).join(' · ');
 }
