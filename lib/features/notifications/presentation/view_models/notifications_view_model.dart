@@ -6,18 +6,22 @@ import '../../../matches/domain/models/pending_results.dart';
 import '../../../tournaments/domain/models/portal_tournament.dart';
 import '../../data/repositories/notifications_repository.dart';
 import '../../data/services/local_notification_service.dart';
+import '../../data/services/push_notification_service.dart';
 import '../../domain/models/notification_models.dart';
 
-/// MVVM ViewModel coordinating local match/tournament reminders, anti-spam sync
-/// delta alerts, permission state, user preferences, and deep-link routing.
+/// MVVM ViewModel coordinating local match/tournament reminders, FCM push
+/// registration/routing, anti-spam sync delta alerts, permission state, user
+/// preferences, and deep-link routing.
 class NotificationsViewModel extends ChangeNotifier {
   NotificationsViewModel({
     required this._gateway,
     required this._repository,
+    this._pushService,
   });
 
   final NotificationGateway _gateway;
   final NotificationsRepository _repository;
+  final PushNotificationService? _pushService;
 
   NotificationPreferences _preferences = const NotificationPreferences();
   bool? _permissionGranted;
@@ -65,15 +69,27 @@ class NotificationsViewModel extends ChangeNotifier {
     if (launchPayload != null) {
       onNavigate(launchPayload);
     }
+
+    await _pushService?.initialize(onNavigate: onNavigate);
   }
 
   Future<bool> requestPermissions() async {
-    final granted = await _gateway.requestPermissions();
+    final localGranted = await _gateway.requestPermissions();
+    final pushGranted = await _pushService?.requestPermissions() ?? false;
+    final granted = localGranted || pushGranted;
     if (_permissionGranted != granted) {
       _permissionGranted = granted;
       notifyListeners();
     }
     return granted;
+  }
+
+  Future<void> onUserAuthenticated() async {
+    await _pushService?.onUserAuthenticated();
+  }
+
+  Future<void> prepareLogout() async {
+    await _pushService?.handleLogout();
   }
 
   Future<void> updatePreferences(
@@ -329,6 +345,7 @@ class NotificationsViewModel extends ChangeNotifier {
   }
 
   Future<void> handleLogout() async {
+    await _pushService?.handleLogout();
     await _gateway.cancelAll();
     await _repository.clearSessionBaselines();
     _lastPendingResults = null;
@@ -420,4 +437,10 @@ class NotificationsViewModel extends ChangeNotifier {
 
   /// Exposes last synced payload for diagnostics/testing.
   PendingResultsPayload? get lastPendingResults => _lastPendingResults;
+
+  @override
+  void dispose() {
+    _pushService?.dispose();
+    super.dispose();
+  }
 }

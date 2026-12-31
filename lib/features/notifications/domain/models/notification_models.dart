@@ -55,6 +55,14 @@ final class NotificationChannels {
     tournaments,
     account,
   ];
+
+  static NotificationChannelSpec byId(String? id) {
+    if (id == null || id.trim().isEmpty) return matchReminders;
+    for (final spec in all) {
+      if (spec.id == id.trim()) return spec;
+    }
+    return matchReminders;
+  }
 }
 
 /// User-controlled notification settings persisted locally on the device.
@@ -132,8 +140,8 @@ final class NotificationPreferences {
       };
 }
 
-/// Typed deep-link payload serialized inside every local notification so taps
-/// navigate directly to the corresponding screen (and tab).
+/// Typed deep-link payload serialized inside every local/push notification so
+/// taps navigate directly to the corresponding screen (and tab).
 final class NotificationPayload {
   const NotificationPayload({
     required this.route,
@@ -171,6 +179,48 @@ final class NotificationPayload {
       return null;
     }
   }
+
+  static NotificationPayload? fromRemoteData(Map<String, dynamic> data) {
+    final tourKey = jsonNullableInt(data['tourKey']);
+    final matchKey = jsonNullableInt(data['matchKey']);
+    final rawTab = jsonNullableString(data['matchesTab']);
+    final rawRoute = jsonNullableString(data['route']);
+    final type = jsonNullableString(data['type']);
+
+    if (rawRoute != null && rawRoute.isNotEmpty) {
+      return NotificationPayload(
+        route: rawRoute,
+        matchesTab: rawTab,
+        tourKey: tourKey,
+        matchKey: matchKey,
+      );
+    }
+
+    if (type == null || type.isEmpty) return null;
+    if (type == 'match_result_official' && tourKey != null && tourKey > 0) {
+      return NotificationPayload(
+        route: '/portal/tournaments/$tourKey',
+        tourKey: tourKey,
+        matchKey: matchKey,
+      );
+    }
+    if (type == 'charge_registered' ||
+        type == 'account_pending_regularization') {
+      return const NotificationPayload(route: '/portal/profile/account');
+    }
+    if (type.startsWith('match_')) {
+      return NotificationPayload(
+        route: '/portal/pending-results',
+        matchesTab: rawTab ??
+            ((type == 'match_assigned' || type == 'match_schedule_changed')
+                ? 'toPlay'
+                : 'results'),
+        tourKey: tourKey,
+        matchKey: matchKey,
+      );
+    }
+    return null;
+  }
 }
 
 /// Deterministic notification IDs prevent duplicate alarms when rescheduling.
@@ -185,5 +235,19 @@ final class NotificationIds {
   static int newUpcomingMatch(int matchKey) => 500000 + matchKey;
   static int newPendingCharge(int chargeKey) => 600000 + chargeKey;
   static const int delinquencyAlert = 699999;
+
+  /// Maps an FCM message into the `700000..899999` range so foreground push
+  /// alerts never collide with scheduled local alarms (`100000..699999`).
+  static int fromRemoteMessage(String? messageId, Map<String, dynamic> data) {
+    final seed = (messageId != null && messageId.trim().isNotEmpty)
+        ? messageId.trim()
+        : '${data['type'] ?? ''}|${data['tourKey'] ?? ''}|${data['matchKey'] ?? ''}|${data['chargeKey'] ?? ''}';
+    var hash = 0;
+    for (final code in seed.codeUnits) {
+      hash = ((hash * 31) + code) & 0x7fffffff;
+    }
+    return 700000 + (hash % 200000);
+  }
+
   static const int testNotification = 999001;
 }

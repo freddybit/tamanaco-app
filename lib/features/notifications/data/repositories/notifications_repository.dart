@@ -23,6 +23,7 @@ class NotificationsRepository {
   static const String _baselineFinancesKey = 'tamanaco_notif_baseline_finances';
   static const String _seenChargesKey = 'tamanaco_notif_seen_charges';
   static const String _lastDelinquentKey = 'tamanaco_notif_last_delinquent';
+  static const String _lastPushTokenKey = 'tamanaco_notif_last_push_token';
 
   SharedPreferences? _prefs;
 
@@ -116,6 +117,23 @@ class NotificationsRepository {
     await prefs.setBool(_lastDelinquentKey, value);
   }
 
+  Future<String?> loadLastPushToken() async {
+    final prefs = await _getPrefs();
+    final value = prefs.getString(_lastPushTokenKey);
+    if (value == null || value.trim().isEmpty) return null;
+    return value;
+  }
+
+  Future<void> saveLastPushToken(String token) async {
+    final prefs = await _getPrefs();
+    await prefs.setString(_lastPushTokenKey, token);
+  }
+
+  Future<void> clearLastPushToken() async {
+    final prefs = await _getPrefs();
+    await prefs.remove(_lastPushTokenKey);
+  }
+
   /// Clears user-scoped scheduled IDs and seen delta baselines on logout
   /// while preserving the device's [NotificationPreferences].
   Future<void> clearSessionBaselines() async {
@@ -129,6 +147,7 @@ class NotificationsRepository {
     await prefs.remove(_baselineFinancesKey);
     await prefs.remove(_seenChargesKey);
     await prefs.remove(_lastDelinquentKey);
+    await prefs.remove(_lastPushTokenKey);
   }
 
   Future<Set<int>> _readIntSet(String key) async {
