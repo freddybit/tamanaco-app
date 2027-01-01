@@ -338,6 +338,31 @@ void main() {
     );
     expect(
       PushNotificationService.parsePayloadFromData(<String, dynamic>{
+        'type': 'payment_registered',
+        'paymentKey': '101',
+      })?.route,
+      AppRoutes.account,
+    );
+    expect(
+      NotificationPayload.fromRemoteData(<String, dynamic>{
+        'type': 'payment_registered',
+        'paymentKey': '101',
+      })?.route,
+      AppRoutes.account,
+    );
+    final payId1 = NotificationIds.fromRemoteMessage(null, <String, dynamic>{
+      'type': 'payment_registered',
+      'paymentKey': '101',
+    });
+    final payId2 = NotificationIds.fromRemoteMessage(null, <String, dynamic>{
+      'type': 'payment_registered',
+      'paymentKey': '102',
+    });
+    expect(payId1, inInclusiveRange(700000, 899999));
+    expect(payId2, inInclusiveRange(700000, 899999));
+    expect(payId1, isNot(equals(payId2)));
+    expect(
+      PushNotificationService.parsePayloadFromData(<String, dynamic>{
         'foo': 'bar',
       }),
       isNull,

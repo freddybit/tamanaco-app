@@ -45,7 +45,8 @@ final class NotificationChannels {
   static const NotificationChannelSpec account = NotificationChannelSpec(
     id: 'tamanaco_account',
     name: 'Estado de cuenta',
-    description: 'Nuevos cargos pendientes y alertas de solvencia.',
+    description:
+        'Nuevos cargos pendientes, pagos registrados y alertas de solvencia.',
     highPriority: false,
   );
 
@@ -205,6 +206,7 @@ final class NotificationPayload {
       );
     }
     if (type == 'charge_registered' ||
+        type == 'payment_registered' ||
         type == 'account_pending_regularization') {
       return const NotificationPayload(route: '/portal/profile/account');
     }
@@ -234,6 +236,7 @@ final class NotificationIds {
   static int disputedProposal(int proposalKey) => 400000 + proposalKey;
   static int newUpcomingMatch(int matchKey) => 500000 + matchKey;
   static int newPendingCharge(int chargeKey) => 600000 + chargeKey;
+  static int newPaymentRegistered(int paymentKey) => 650000 + paymentKey;
   static const int delinquencyAlert = 699999;
 
   /// Maps an FCM message into the `700000..899999` range so foreground push
@@ -241,7 +244,7 @@ final class NotificationIds {
   static int fromRemoteMessage(String? messageId, Map<String, dynamic> data) {
     final seed = (messageId != null && messageId.trim().isNotEmpty)
         ? messageId.trim()
-        : '${data['type'] ?? ''}|${data['tourKey'] ?? ''}|${data['matchKey'] ?? ''}|${data['chargeKey'] ?? ''}';
+        : '${data['type'] ?? ''}|${data['tourKey'] ?? ''}|${data['matchKey'] ?? ''}|${data['chargeKey'] ?? ''}|${data['paymentKey'] ?? ''}';
     var hash = 0;
     for (final code in seed.codeUnits) {
       hash = ((hash * 31) + code) & 0x7fffffff;

@@ -28,6 +28,8 @@ final class DirectoryViewModel extends ChangeNotifier {
   String get search => _search;
   String? get sexFilter => _sexFilter;
   int? get clubFilter => _clubFilter;
+  int get activeFilterCount =>
+      (_sexFilter != null ? 1 : 0) + (_clubFilter != null ? 1 : 0);
   bool get hasActiveFilters =>
       _search.trim().isNotEmpty || _sexFilter != null || _clubFilter != null;
   bool get isFromCache => _isFromCache;

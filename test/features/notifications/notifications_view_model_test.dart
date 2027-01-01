@@ -265,6 +265,7 @@ PendingResultItem _proposal({
 PlayerSelfAccount _account({
   required bool delinquent,
   required List<AccountChargeItem> pendingCharges,
+  List<AccountPaymentItem> payments = const <AccountPaymentItem>[],
 }) {
   return PlayerSelfAccount(
     account: const AccountSummary(
@@ -281,7 +282,7 @@ PlayerSelfAccount _account({
     charges: pendingCharges,
     pendingCharges: pendingCharges,
     completedCharges: const <AccountChargeItem>[],
-    payments: const <AccountPaymentItem>[],
+    payments: payments,
     movements: const <AccountMovementItem>[],
   );
 }
@@ -494,6 +495,166 @@ void main() {
     expect(gateway.shown, isEmpty);
   });
 
+  test('syncAccount suppresses payment baseline and alerts on new payment when accountAlerts is true',
+      () async {
+    const payment1 = AccountPaymentItem(
+      paymentKey: 10,
+      paymentAmount: 40,
+      paymentDate: '2026-12-20T00:00:00.000Z',
+      paymentMethodName: 'Pago Móvil',
+    );
+    const payment2 = AccountPaymentItem(
+      paymentKey: 11,
+      paymentAmount: 50,
+      paymentDate: '2026-12-28T00:00:00.000Z',
+      paymentMethodName: 'Zelle',
+    );
+    const payment3NoMethod = AccountPaymentItem(
+      paymentKey: 12,
+      paymentAmount: 25,
+      paymentDate: '2026-12-29T00:00:00.000Z',
+    );
+
+    // First sync creates baseline silently (no retroactive payment alert).
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[payment1],
+      ),
+    );
+    expect(gateway.shown, isEmpty);
+
+    // Second sync adds a payment with method and one without method.
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[
+          payment1,
+          payment2,
+          payment3NoMethod,
+        ],
+      ),
+    );
+    expect(gateway.shown.length, 2);
+
+    final shownWithMethod = gateway.shown.firstWhere(
+      (e) => e.id == NotificationIds.newPaymentRegistered(11),
+    );
+    expect(shownWithMethod.title, 'Pago registrado');
+    expect(
+      shownWithMethod.body,
+      'Se registró un pago de USD 50.00 (Zelle) en tu cuenta.',
+    );
+    expect(shownWithMethod.channelId, NotificationChannels.account.id);
+    expect(
+      NotificationPayload.tryParse(shownWithMethod.payload)?.route,
+      AppRoutes.account,
+    );
+
+    final shownWithoutMethod = gateway.shown.firstWhere(
+      (e) => e.id == NotificationIds.newPaymentRegistered(12),
+    );
+    expect(
+      shownWithoutMethod.body,
+      'Se registró un pago de USD 25.00 en tu cuenta.',
+    );
+
+    // Simulating a narrower period filter (payment1 hidden) and then restoring
+    // all history must NOT re-alert previously seen payments.
+    gateway.shown.clear();
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[payment2],
+      ),
+    );
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[
+          payment1,
+          payment2,
+          payment3NoMethod,
+        ],
+      ),
+    );
+    expect(gateway.shown, isEmpty);
+  });
+
+  test('syncAccount suppresses retroactive payments when upgrading from existing finances baseline',
+      () async {
+    await repository.setFinancesBaselineInitialized();
+    const oldPayment = AccountPaymentItem(
+      paymentKey: 5,
+      paymentAmount: 30,
+      paymentDate: '2026-12-01T00:00:00.000Z',
+      paymentMethodName: 'Zelle',
+    );
+    const newPayment = AccountPaymentItem(
+      paymentKey: 6,
+      paymentAmount: 20,
+      paymentDate: '2026-12-30T00:00:00.000Z',
+      paymentMethodName: 'Efectivo USD',
+    );
+
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[oldPayment],
+      ),
+    );
+    expect(gateway.shown, isEmpty);
+
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[oldPayment, newPayment],
+      ),
+    );
+    expect(gateway.shown.length, 1);
+    expect(gateway.shown.first.id, NotificationIds.newPaymentRegistered(6));
+  });
+
+  test('syncAccount stays silent for new payments when accountAlerts is false',
+      () async {
+    await viewModel.updatePreferences(
+      viewModel.preferences.copyWith(accountAlerts: false),
+    );
+    const payment1 = AccountPaymentItem(
+      paymentKey: 21,
+      paymentAmount: 10,
+      paymentDate: '2026-12-01T00:00:00.000Z',
+    );
+    const payment2 = AccountPaymentItem(
+      paymentKey: 22,
+      paymentAmount: 60,
+      paymentDate: '2026-12-30T00:00:00.000Z',
+      paymentMethodName: 'Zelle',
+    );
+
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[payment1],
+      ),
+    );
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[payment1, payment2],
+      ),
+    );
+    expect(gateway.shown, isEmpty);
+  });
+
   test('handleLogout cancels all alarms and resets baselines but keeps prefs',
       () async {
     await viewModel.updatePreferences(
@@ -506,13 +667,30 @@ void main() {
         _match(matchKey: 9, scheduledAt: future),
       ],
     );
+    await viewModel.syncAccount(
+      _account(
+        delinquent: false,
+        pendingCharges: const <AccountChargeItem>[],
+        payments: const <AccountPaymentItem>[
+          AccountPaymentItem(
+            paymentKey: 55,
+            paymentAmount: 45,
+            paymentDate: '2026-12-30T00:00:00.000Z',
+          ),
+        ],
+      ),
+    );
     expect(viewModel.scheduledRemindersCount, 2);
+    expect(await repository.hasPaymentsBaseline(), isTrue);
+    expect(await repository.loadSeenPaymentKeys(), <int>{55});
 
     await viewModel.handleLogout();
 
     expect(gateway.cancelledAllCount, 1);
     expect(viewModel.scheduledRemindersCount, 0);
     expect(await repository.hasMatchesBaseline(), isFalse);
+    expect(await repository.hasPaymentsBaseline(), isFalse);
+    expect(await repository.loadSeenPaymentKeys(), isEmpty);
     expect(
       (await repository.loadPreferences()).matchReminderMinutesBefore,
       30,

@@ -391,21 +391,30 @@ class NotificationsViewModel extends ChangeNotifier {
     }
   }
 
-  /// Emits one-time local alerts when a new pending charge appears or when
-  /// the account transitions into delinquent status (`isDelinquent == true`).
+  /// Emits one-time local alerts when a new pending charge or registered
+  /// payment appears, or when the account transitions into delinquent status
+  /// (`isDelinquent == true`).
   Future<void> syncAccount(PlayerSelfAccount account) async {
     final hasBaseline = await _repository.hasFinancesBaseline();
+    final hasPaymentsBaseline = await _repository.hasPaymentsBaseline();
     final currentChargeKeys = <int>{
       for (final c in account.pendingCharges)
         if (c.chargeKey > 0) c.chargeKey,
       for (final c in account.charges)
         if (c.isPending && c.chargeKey > 0) c.chargeKey,
     };
+    final paymentsByKey = <int, AccountPaymentItem>{
+      for (final p in account.payments)
+        if (p.paymentKey > 0) p.paymentKey: p,
+    };
+    final currentPaymentKeys = paymentsByKey.keys.toSet();
 
     if (!hasBaseline) {
       await _repository.saveSeenPendingChargeKeys(currentChargeKeys);
+      await _repository.saveSeenPaymentKeys(currentPaymentKeys);
       await _repository.saveLastDelinquent(account.isDelinquent);
       await _repository.setFinancesBaselineInitialized();
+      await _repository.setPaymentsBaselineInitialized();
       return;
     }
 
@@ -448,6 +457,39 @@ class NotificationsViewModel extends ChangeNotifier {
 
     await _repository.saveSeenPendingChargeKeys(currentChargeKeys);
     await _repository.saveLastDelinquent(account.isDelinquent);
+
+    if (!hasPaymentsBaseline) {
+      await _repository.saveSeenPaymentKeys(currentPaymentKeys);
+      await _repository.setPaymentsBaselineInitialized();
+      return;
+    }
+
+    final seenPayments = await _repository.loadSeenPaymentKeys();
+    if (_preferences.accountAlerts) {
+      final currency = account.account.currency.trim().isNotEmpty
+          ? account.account.currency.trim()
+          : 'USD';
+      for (final entry in paymentsByKey.entries) {
+        if (!seenPayments.contains(entry.key)) {
+          final payment = entry.value;
+          final method = payment.paymentMethodName?.trim();
+          final methodPart =
+              (method != null && method.isNotEmpty) ? ' ($method)' : '';
+          await _gateway.showNow(
+            id: NotificationIds.newPaymentRegistered(payment.paymentKey),
+            title: 'Pago registrado',
+            body:
+                'Se registró un pago de $currency ${payment.paymentAmount.toStringAsFixed(2)}$methodPart en tu cuenta.',
+            channel: NotificationChannels.account,
+            payload: const NotificationPayload(route: AppRoutes.account)
+                .toJsonString(),
+          );
+        }
+      }
+    }
+    await _repository.saveSeenPaymentKeys(
+      seenPayments.union(currentPaymentKeys),
+    );
   }
 
   Future<bool> sendTestNotification() async {

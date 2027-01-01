@@ -9,6 +9,7 @@ import '../../../../core/theme/tournament_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
+import '../../../../core/widgets/drill_down_filter_sheet.dart';
 import '../../../../core/widgets/offline_guard.dart';
 import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
@@ -195,14 +196,14 @@ class _PendingResultsViewState extends State<PendingResultsView>
           ? const SizedBox.shrink()
           : Column(
               children: <Widget>[
-                _TournamentFilterBar(
-                  totalCount: vm.toPlayCount,
-                  tournaments: vm.availableUpcomingTournaments,
-                  selectedTourKey: vm.selectedTourKey,
-                  onSelected: (tourKey) {
-                    HapticFeedback.selectionClick();
-                    vm.selectTournamentFilter(tourKey);
-                  },
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: FilterTriggerButton(
+                    key: const ValueKey<String>('upcoming-filter-button'),
+                    activeCount: vm.activeFilterCount,
+                    summaryLabel: _upcomingFilterSummary(vm),
+                    onTap: () => _openTournamentFilterSheet(context, vm),
+                  ),
                 ),
                 Expanded(
                   child: RefreshIndicator(
@@ -213,6 +214,59 @@ class _PendingResultsViewState extends State<PendingResultsView>
               ],
             ),
     );
+  }
+
+  String _upcomingFilterSummary(MatchesViewModel vm) {
+    final selectedKey = vm.selectedTourKey;
+    if (selectedKey == null) {
+      return 'Todos (${vm.toPlayCount})';
+    }
+    for (final tour in vm.availableUpcomingTournaments) {
+      if (tour.tourKey == selectedKey) {
+        return '${tour.tourName} (${tour.matchCount})';
+      }
+    }
+    return 'Todos (${vm.toPlayCount})';
+  }
+
+  Future<void> _openTournamentFilterSheet(
+    BuildContext context,
+    MatchesViewModel vm,
+  ) async {
+    final result = await showDrillDownFilterSheet(
+      context: context,
+      title: 'Filtrar partidos',
+      categories: <DrillDownFilterCategory>[
+        DrillDownFilterCategory(
+          id: 'tournament',
+          title: 'Torneo',
+          defaultLabel: 'Todos',
+          selectedValue: vm.selectedTourKey?.toString(),
+          searchable: true,
+          searchHint: 'Buscar torneo...',
+          options: <DrillDownFilterOption>[
+            DrillDownFilterOption(
+              value: null,
+              label: 'Todos',
+              count: vm.toPlayCount,
+            ),
+            ...vm.availableUpcomingTournaments.map(
+              (tour) => DrillDownFilterOption(
+                value: tour.tourKey.toString(),
+                label: tour.tourName,
+                count: tour.matchCount,
+                accentColor: TournamentTheme.fromHex(
+                  primaryColor: tour.primaryColor,
+                ).primary,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    if (result == null || !mounted) return;
+    final rawKey = result['tournament'];
+    vm.selectTournamentFilter(rawKey == null ? null : int.tryParse(rawKey));
   }
 
   Widget _buildResultsTab(
@@ -802,75 +856,6 @@ class _NextMatchHeroCard extends StatelessWidget {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '$d/$m/${dt.year} · $hh:$mm';
-  }
-}
-
-class _TournamentFilterBar extends StatelessWidget {
-  const _TournamentFilterBar({
-    required this.totalCount,
-    required this.tournaments,
-    required this.selectedTourKey,
-    required this.onSelected,
-  });
-
-  final int totalCount;
-  final List<UpcomingTournamentFilter> tournaments;
-  final int? selectedTourKey;
-  final ValueChanged<int?> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: double.infinity,
-      child: SingleChildScrollView(
-        key: const PageStorageKey<String>('upcoming-tournament-filter-bar'),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-        child: Row(
-          children: <Widget>[
-            ChoiceChip(
-              key: const ValueKey<String>('upcoming-filter-all'),
-              materialTapTargetSize: MaterialTapTargetSize.padded,
-              label: Text('Todos ($totalCount)'),
-              selected: selectedTourKey == null,
-              onSelected: (_) => onSelected(null),
-            ),
-            ...tournaments.map((tour) {
-              final palette = TournamentTheme.fromHex(
-                primaryColor: tour.primaryColor,
-              );
-              final isSelected = selectedTourKey == tour.tourKey;
-              return Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: ChoiceChip(
-                  key: ValueKey<String>('upcoming-filter-${tour.tourKey}'),
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  avatar: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: isSelected ? scheme.onPrimaryContainer : palette.primary,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  label: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 210),
-                    child: Text(
-                      '${tour.tourName} (${tour.matchCount})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  selected: isSelected,
-                  onSelected: (_) => onSelected(tour.tourKey),
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
   }
 }
 

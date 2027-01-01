@@ -534,6 +534,8 @@ void main() {
 
     expect(viewModel.toPlayCount, 3);
     expect(viewModel.selectedTourKey, isNull);
+    expect(viewModel.activeFilterCount, 0);
+    expect(viewModel.hasActiveFilters, isFalse);
     expect(
       viewModel.availableUpcomingTournaments.map((t) => '${t.tourName}:${t.matchCount}').toList(),
       const <String>['Copa Navidad:1', 'Open Tamanaco:2'],
@@ -541,7 +543,17 @@ void main() {
 
     viewModel.selectTournamentFilter(20);
     expect(viewModel.selectedTourKey, 20);
+    expect(viewModel.activeFilterCount, 1);
+    expect(viewModel.hasActiveFilters, isTrue);
     expect(viewModel.filteredUpcomingMatches.map((m) => m.matchKey).toList(), <int>[201]);
+
+    viewModel.clearTournamentFilter();
+    expect(viewModel.selectedTourKey, isNull);
+    expect(viewModel.activeFilterCount, 0);
+    expect(viewModel.hasActiveFilters, isFalse);
+
+    viewModel.selectTournamentFilter(20);
+    expect(viewModel.selectedTourKey, 20);
 
     // Simulate reporting/removing the only match in tourKey 20 -> reload resets to Todos.
     remote.nextMyTournaments = <Map<String, Object?>>[
@@ -557,10 +569,13 @@ void main() {
     );
 
     expect(viewModel.selectedTourKey, isNull);
+    expect(viewModel.activeFilterCount, 0);
+    expect(viewModel.hasActiveFilters, isFalse);
     expect(viewModel.filteredUpcomingMatches.map((m) => m.matchKey).toList(), <int>[101, 102]);
 
     // Selecting a missing tourKey falls back immediately to Todos.
     viewModel.selectTournamentFilter(999);
     expect(viewModel.selectedTourKey, isNull);
+    expect(viewModel.activeFilterCount, 0);
   });
 }
