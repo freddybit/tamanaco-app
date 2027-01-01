@@ -30,6 +30,8 @@ final class MatchesViewModel extends ChangeNotifier {
   PendingResultsPayload get payload => _payload;
   List<UpcomingMatchItem> get upcomingMatches => _upcomingMatches;
   int? get selectedTourKey => _selectedTourKey;
+  int get activeFilterCount => _selectedTourKey != null ? 1 : 0;
+  bool get hasActiveFilters => _selectedTourKey != null;
 
   List<UpcomingTournamentFilter> get availableUpcomingTournaments {
     final grouped = <int, ({String name, int count, String? primaryColor})>{};
@@ -115,6 +117,8 @@ final class MatchesViewModel extends ChangeNotifier {
     _selectedTourKey = normalized;
     notifyListeners();
   }
+
+  void clearTournamentFilter() => selectTournamentFilter(null);
 
   void _reconcileSelectedTournament() {
     final current = _selectedTourKey;

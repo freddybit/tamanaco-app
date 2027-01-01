@@ -429,10 +429,10 @@ class _MovementsTab extends StatelessWidget {
                 backgroundColor: amountColor.withValues(alpha: 0.14),
                 child: Icon(
                   isPayment
-                      ? Icons.arrow_downward_rounded
+                      ? Icons.arrow_upward_rounded
                       : isCancelled
                           ? Icons.block_rounded
-                          : Icons.arrow_upward_rounded,
+                          : Icons.arrow_downward_rounded,
                   color: amountColor,
                   size: 20,
                 ),

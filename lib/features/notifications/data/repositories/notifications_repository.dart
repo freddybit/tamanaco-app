@@ -22,6 +22,8 @@ class NotificationsRepository {
 
   static const String _baselineFinancesKey = 'tamanaco_notif_baseline_finances';
   static const String _seenChargesKey = 'tamanaco_notif_seen_charges';
+  static const String _baselinePaymentsKey = 'tamanaco_notif_baseline_payments';
+  static const String _seenPaymentsKey = 'tamanaco_notif_seen_payments';
   static const String _lastDelinquentKey = 'tamanaco_notif_last_delinquent';
   static const String _lastPushTokenKey = 'tamanaco_notif_last_push_token';
   static const String _initialPermissionRequestedKey =
@@ -109,6 +111,21 @@ class NotificationsRepository {
   Future<void> saveSeenPendingChargeKeys(Set<int> keys) =>
       _writeIntSet(_seenChargesKey, keys);
 
+  Future<bool> hasPaymentsBaseline() async {
+    final prefs = await _getPrefs();
+    return prefs.getBool(_baselinePaymentsKey) ?? false;
+  }
+
+  Future<void> setPaymentsBaselineInitialized() async {
+    final prefs = await _getPrefs();
+    await prefs.setBool(_baselinePaymentsKey, true);
+  }
+
+  Future<Set<int>> loadSeenPaymentKeys() => _readIntSet(_seenPaymentsKey);
+
+  Future<void> saveSeenPaymentKeys(Set<int> keys) =>
+      _writeIntSet(_seenPaymentsKey, keys);
+
   Future<bool> loadLastDelinquent() async {
     final prefs = await _getPrefs();
     return prefs.getBool(_lastDelinquentKey) ?? false;
@@ -159,6 +176,8 @@ class NotificationsRepository {
     await prefs.remove(_seenUpcomingKey);
     await prefs.remove(_baselineFinancesKey);
     await prefs.remove(_seenChargesKey);
+    await prefs.remove(_baselinePaymentsKey);
+    await prefs.remove(_seenPaymentsKey);
     await prefs.remove(_lastDelinquentKey);
     await prefs.remove(_lastPushTokenKey);
   }

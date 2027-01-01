@@ -123,17 +123,26 @@ void main() {
     expect(await cacheStore.readJson('directory_clubs_all'), isNotNull);
   });
 
-  test('applyFilters sends clubKey to remote and clears cleanly', () async {
+  test('applyFilters sends clubKey to remote, tracks activeFilterCount, and clears cleanly', () async {
     remote.nextPlayers = <DirectoryPlayer>[_samplePlayers.last];
+    expect(viewModel.activeFilterCount, 0);
 
     await viewModel.applyFilters(clubFilter: 2, updateClub: true);
 
     expect(remote.lastClubKey, 2);
     expect(viewModel.clubFilter, 2);
+    expect(viewModel.activeFilterCount, 1);
     expect(viewModel.hasActiveFilters, isTrue);
+
+    await viewModel.applyFilters(sexFilter: 'F', updateSex: true);
+    expect(viewModel.sexFilter, 'F');
+    expect(viewModel.clubFilter, 2);
+    expect(viewModel.activeFilterCount, 2);
 
     await viewModel.clearFilters();
     expect(remote.lastClubKey, isNull);
+    expect(viewModel.sexFilter, isNull);
+    expect(viewModel.activeFilterCount, 0);
     expect(viewModel.hasActiveFilters, isFalse);
   });
 

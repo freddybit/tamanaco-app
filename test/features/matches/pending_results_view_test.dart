@@ -119,7 +119,7 @@ List<Map<String, Object?>> _sampleTournaments() => <Map<String, Object?>>[
 
 void main() {
   testWidgets(
-    'PendingResultsView shows all upcoming matches (same and different tournaments) and filters by chip at 360x800',
+    'PendingResultsView replaces ChoiceChips with drill-down filter modal at 360x800',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -149,14 +149,14 @@ void main() {
       // Zero layout overflow or infinite height exceptions.
       expect(tester.takeException(), isNull);
 
-      // Filter chips rendered with accurate counts and >= 44px tap target height.
+      // No horizontal ChoiceChips; compact filter trigger button >= 44px height.
+      expect(find.byType(ChoiceChip), findsNothing);
+      final filterButton =
+          find.byKey(const ValueKey<String>('upcoming-filter-button'));
+      expect(filterButton, findsOneWidget);
+      expect(find.descendant(of: filterButton, matching: find.byIcon(Icons.tune_rounded)), findsOneWidget);
       expect(find.text('Todos (3)'), findsOneWidget);
-      expect(find.text('Copa Navidad (1)'), findsOneWidget);
-      expect(find.text('Open Tamanaco (2)'), findsOneWidget);
-      expect(
-        tester.getSize(find.byKey(const ValueKey<String>('upcoming-filter-all'))).height,
-        greaterThanOrEqualTo(44),
-      );
+      expect(tester.getSize(filterButton).height, greaterThanOrEqualTo(44));
 
       // All 3 matches visible (scroll to verify below-the-fold card 3 renders cleanly).
       expect(find.text('Ana Gómez vs Rival Uno'), findsOneWidget);
@@ -170,21 +170,81 @@ void main() {
       expect(find.text('Ana Gómez vs Rival Tres'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Tap Copa Navidad filter chip -> only match 201 shown.
-      final copaChip = find.byKey(const ValueKey<String>('upcoming-filter-20'));
-      await tester.ensureVisible(copaChip);
-      await tester.tap(copaChip);
+      // Open drill-down filter modal -> root level shows Torneo / Todos.
+      await tester.tap(filterButton);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      final tourCategory =
+          find.byKey(const ValueKey<String>('filter-category-tournament'));
+      expect(tourCategory, findsOneWidget);
+      expect(
+        find.descendant(of: tourCategory, matching: find.text('Torneo')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tourCategory, matching: find.text('Todos')),
+        findsOneWidget,
+      );
+
+      // Drill into Torneo -> verify back button, counters, select Copa Navidad, and Aplicar.
+      await tester.tap(tourCategory);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('filter-sheet-back')),
+        findsOneWidget,
+      );
+      final copaOption =
+          find.byKey(const ValueKey<String>('filter-option-tournament-20'));
+      final openOption =
+          find.byKey(const ValueKey<String>('filter-option-tournament-10'));
+      expect(
+        find.descendant(of: copaOption, matching: find.text('Copa Navidad')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: openOption, matching: find.text('Open Tamanaco')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: copaOption, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: openOption, matching: find.text('2')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-option-tournament-20')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-sheet-apply')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(vm.selectedTourKey, 20);
+      expect(vm.activeFilterCount, 1);
+      expect(find.text('Copa Navidad (1)'), findsOneWidget);
       expect(find.text('Ana Gómez vs Rival Tres'), findsOneWidget);
       expect(find.text('Ana Gómez vs Rival Uno'), findsNothing);
       expect(find.text('Ana Gómez vs Rival Dos'), findsNothing);
 
-      // Tap Todos chip -> all 3 matches return.
-      final allChip = find.byKey(const ValueKey<String>('upcoming-filter-all'));
-      await tester.ensureVisible(allChip);
-      await tester.tap(allChip);
+      // Reopen modal -> Limpiar -> Aplicar restores all 3 matches.
+      await tester.tap(filterButton);
       await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-sheet-clear')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-sheet-apply')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(vm.selectedTourKey, isNull);
+      expect(find.text('Todos (3)'), findsOneWidget);
       expect(find.text('Ana Gómez vs Rival Uno'), findsOneWidget);
       expect(find.text('Ana Gómez vs Rival Dos'), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -195,10 +255,20 @@ void main() {
       expect(find.text('Ana Gómez vs Rival Tres'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Filter to Copa Navidad, then reload without Copa Navidad -> resets to Todos.
-      await tester.ensureVisible(copaChip);
-      await tester.tap(copaChip);
+      // Filter to Copa Navidad, then reload without Copa Navidad -> auto-resets to Todos.
+      await tester.tap(filterButton);
       await tester.pumpAndSettle();
+      await tester.tap(tourCategory);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-option-tournament-20')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter-sheet-apply')),
+      );
+      await tester.pumpAndSettle();
+
       remote.nextMyTournaments = <Map<String, Object?>>[
         _sampleTournaments().first,
       ];

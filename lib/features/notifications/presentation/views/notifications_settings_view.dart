@@ -309,7 +309,7 @@ class NotificationsSettingsView extends StatelessWidget {
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: const Text(
-                      'Nuevos cargos pendientes o cambio a estado moroso.',
+                      'Nuevos cargos pendientes, pagos registrados o cambio a estado moroso.',
                     ),
                   ),
                 ],

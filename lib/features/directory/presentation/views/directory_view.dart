@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_network_image.dart';
 import '../../../../core/widgets/async_state_view.dart';
 import '../../../../core/widgets/cache_banner.dart';
+import '../../../../core/widgets/drill_down_filter_sheet.dart';
 import '../../../../core/widgets/shimmer_skeleton.dart';
 import '../../../../core/widgets/stage_placeholder_view.dart';
 import '../../../../core/widgets/tamanaco_app_bar.dart';
@@ -60,6 +60,80 @@ class _DirectoryViewState extends State<DirectoryView> {
       if (!mounted) return;
       vm.applyFilters(search: value);
     });
+  }
+
+  String _directoryFilterSummary(DirectoryViewModel vm) {
+    final parts = <String>[];
+    if (vm.sexFilter == 'M') {
+      parts.add('Masculino');
+    } else if (vm.sexFilter == 'F') {
+      parts.add('Femenino');
+    }
+    if (vm.clubFilter != null) {
+      for (final club in vm.clubs) {
+        if (club.clubKey == vm.clubFilter) {
+          parts.add(club.clubName);
+          break;
+        }
+      }
+    }
+    return parts.isEmpty ? 'Todos' : parts.join(' · ');
+  }
+
+  Future<void> _openFilterSheet(
+    BuildContext context,
+    DirectoryViewModel vm,
+  ) async {
+    final categories = <DrillDownFilterCategory>[
+      DrillDownFilterCategory(
+        id: 'sex',
+        title: 'Sexo',
+        defaultLabel: 'Todos',
+        selectedValue: vm.sexFilter,
+        options: const <DrillDownFilterOption>[
+          DrillDownFilterOption(value: null, label: 'Todos'),
+          DrillDownFilterOption(value: 'M', label: 'Masculino'),
+          DrillDownFilterOption(value: 'F', label: 'Femenino'),
+        ],
+      ),
+      if (vm.clubs.isNotEmpty)
+        DrillDownFilterCategory(
+          id: 'club',
+          title: 'Club',
+          defaultLabel: 'Todos los clubes',
+          selectedValue: vm.clubFilter?.toString(),
+          searchable: true,
+          searchHint: 'Buscar club...',
+          options: <DrillDownFilterOption>[
+            const DrillDownFilterOption(
+              value: null,
+              label: 'Todos los clubes',
+            ),
+            ...vm.clubs.map(
+              (club) => DrillDownFilterOption(
+                value: club.clubKey.toString(),
+                label: club.clubName,
+              ),
+            ),
+          ],
+        ),
+    ];
+
+    final result = await showDrillDownFilterSheet(
+      context: context,
+      title: 'Filtrar jugadores',
+      categories: categories,
+    );
+    if (result == null || !mounted) return;
+    _debounce?.cancel();
+    final rawClub = result['club'];
+    await vm.applyFilters(
+      search: _searchController.text,
+      sexFilter: result['sex'],
+      clubFilter: rawClub != null ? int.tryParse(rawClub) : null,
+      updateSex: true,
+      updateClub: true,
+    );
   }
 
   @override
@@ -132,108 +206,34 @@ class _DirectoryViewState extends State<DirectoryView> {
                     },
                     onChanged: (value) => _onSearchChanged(vm, value),
                   ),
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: <Widget>[
-                        _FilterChip(
-                          label: 'Todos',
-                          selected: vm.sexFilter == null,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            vm.applyFilters(
-                              search: _searchController.text,
-                              sexFilter: null,
-                              updateSex: true,
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        _FilterChip(
-                          label: 'Masculino',
-                          selected: vm.sexFilter == 'M',
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            vm.applyFilters(
-                              search: _searchController.text,
-                              sexFilter: 'M',
-                              updateSex: true,
-                            );
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        _FilterChip(
-                          label: 'Femenino',
-                          selected: vm.sexFilter == 'F',
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            vm.applyFilters(
-                              search: _searchController.text,
-                              sexFilter: 'F',
-                              updateSex: true,
-                            );
-                          },
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 10),
+                  FilterTriggerButton(
+                    key: const ValueKey<String>('directory-filter-button'),
+                    activeCount: vm.activeFilterCount,
+                    summaryLabel: _directoryFilterSummary(vm),
+                    onTap: () => _openFilterSheet(context, vm),
                   ),
-                  if (vm.clubs.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: <Widget>[
-                          _FilterChip(
-                            label: 'Todos los clubes',
-                            selected: vm.clubFilter == null,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              vm.applyFilters(
-                                search: _searchController.text,
-                                clubFilter: null,
-                                updateClub: true,
-                              );
-                            },
-                          ),
-                          ...vm.clubs.map(
-                            (club) => Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: _FilterChip(
-                                label: club.clubName,
-                                selected: vm.clubFilter == club.clubKey,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  vm.applyFilters(
-                                    search: _searchController.text,
-                                    clubFilter: club.clubKey,
-                                    updateClub: true,
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                   if (vm.status == ViewStatus.success ||
                       vm.hasActiveFilters) ...<Widget>[
                     const SizedBox(height: 6),
                     Row(
                       children: <Widget>[
-                        Text(
-                          vm.status == ViewStatus.loading
-                              ? 'Buscando...'
-                              : resultCountLabel,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textMuted(context),
-                          ).tabular,
+                        Expanded(
+                          child: Text(
+                            vm.status == ViewStatus.loading
+                                ? 'Buscando...'
+                                : resultCountLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textMuted(context),
+                            ).tabular,
+                          ),
                         ),
-                        const Spacer(),
-                        if (vm.hasActiveFilters)
+                        if (vm.hasActiveFilters) ...<Widget>[
+                          const SizedBox(width: 8),
                           TextButton.icon(
                             style: TextButton.styleFrom(
                               visualDensity: VisualDensity.compact,
@@ -249,6 +249,7 @@ class _DirectoryViewState extends State<DirectoryView> {
                             icon: const Icon(Icons.filter_alt_off, size: 16),
                             label: const Text('Limpiar'),
                           ),
+                        ],
                       ],
                     ),
                   ],
@@ -297,28 +298,6 @@ class _DirectoryViewState extends State<DirectoryView> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      visualDensity: VisualDensity.compact,
     );
   }
 }
