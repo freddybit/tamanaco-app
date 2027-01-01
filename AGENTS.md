@@ -5,7 +5,7 @@ Este repositorio contiene **únicamente el cliente móvil nativo en Flutter / Da
 ---
 
 ## 1. Regla de oro: prohibido tocar el backend
-- **NO modifiques, crees ni sugieras ejecutar cambios** dentro del backend (`tamanaco-tennis-management`, API NestJS, TypeORM, PostgreSQL, Neon, scripts `sql/`, Cloud Run) ni en el cliente web (`front-tamanaco`).
+- **NO modifiques, crees ni sugieras ejecutar cambios** dentro del backend (`tamanaco-back`, API NestJS, TypeORM, PostgreSQL, Neon, scripts `sql/`, Cloud Run) ni en el cliente web (`tamanaco-front`).
 - Este cliente es un **consumidor estricto** de la API REST existente.
 - Si una pantalla o flujo necesita un endpoint nuevo, un campo adicional en un DTO o un cambio en reglas de negocio:
   1. **No inventes campos ni simules contratos falsos** como solución definitiva.
@@ -76,3 +76,15 @@ Este repositorio contiene **únicamente el cliente móvil nativo en Flutter / Da
 ## 7. Filosofía de trabajo (desarrollo asistido por IA)
 - Explica de forma clara y concisa el porqué de las decisiones de arquitectura y cualquier patrón propio de Flutter/Dart que introduzcas.
 - Prefiere soluciones simples, mantenibles e idiomáticas sin sobre-ingeniería ni librerías innecesarias; consulta antes de agregar dependencias grandes nuevas.
+
+---
+
+## 8. Memoria Persistente y Flujo de los 5 Equipos (SDLC Agéntico)
+- **Lectura obligatoria al iniciar cualquier tarea**: lee [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) y las últimas entradas de [docs/BITACORA.md](docs/BITACORA.md) para trabajar con el estado real de la app.
+- **Cierre obligatorio (Definition of Done)**: ninguna fase ni feature se cierra sin agregar una entrada en [docs/BITACORA.md](docs/BITACORA.md) (y actualizar [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) si cambió arquitectura, features, dependencias o deuda técnica).
+- **Flujo de trabajo y Quality Gates**:
+  1. **Equipo 1 — Análisis (`team-1-requirements`)**: Notion ↔ `docs/specs/<ID>-<slug>/spec.md`. **GATE 1 humano obligatorio.**
+  2. **Equipo 2 — Diseño (`team-2-design`)**: `docs/specs/<ID>-<slug>/design.md` + ADRs en `docs/adr/`. **GATE 2 humano obligatorio.**
+  3. **Equipo 3 — Implementación + Verificadores (`team-3-implement` / `team-3-verify`)**: implementación MVVM en `lib/` + auditoría paralela solo-lectura (`flutter-architecture`, `flutter-contracts-security`). Itera automáticamente hasta `PASS`.
+  4. **Equipo 4 — SQA (`team-4-sqa`)**: análisis estático (`flutter analyze` + seguridad/`--dart-define`) y dinámico (`flutter test`). Itera automáticamente con Equipo 3 hasta pasar verde.
+  5. **Equipo 5 — Despliegue (`team-5-deploy`)**: checklist de release, CI/CD, builds Android/iOS (`--dart-define`) y configuración Firebase. **GATE 3 humano obligatorio.**

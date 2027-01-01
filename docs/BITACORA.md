@@ -1,0 +1,50 @@
+# Bitácora del Proyecto — Tamanaco Tennis Mobile (`tamanaco-app`)
+
+> Registro cronológico inmutable de todo lo realizado en el proyecto (**entradas más recientes arriba**).
+> **Regla obligatoria**: cada equipo/fase debe agregar una entrada aquí al cerrar trabajo, antes de abrir PR o pasar un Quality Gate.
+
+## Plantilla de Entrada
+```markdown
+## YYYY-MM-DD — [ID-SPEC o Tarea] Título breve
+- **Equipo / Fase**: (Análisis | Diseño | Implementación | Verificación | SQA | Despliegue)
+- **Rama / PR**: `dev` o `feature/<ID>-<slug>` (#PR)
+- **Spec / Diseño**: `docs/specs/<ID>-<slug>/spec.md` (o N/A)
+- **Cambios realizados**:
+  - **Core / Config**: ...
+  - **Features (`lib/features/`)**: ...
+  - **Tests (`test/`)**: ...
+  - **Infra / Agentes**: ...
+- **Decisiones tomadas**: ...
+- **Brechas / Dependencias API (`tamanaco-back`)**: (Ninguna o detallar método/ruta/payload)
+- **Verificación y SQA**: (resultado de `flutter analyze`, `flutter test`, verificadores)
+- **Pendientes / Bloqueos**: ...
+```
+
+---
+
+## 2027-01-01 — [AGENTIC-SDLC] Implementación del flujo agéntico de 5 equipos en `tamanaco-app`
+- **Equipo / Fase**: Infraestructura Agéntica / CI
+- **Rama / PR**: `feature/agentic-sdlc-workflow` (desde `dev`)
+- **Spec / Diseño**: N/A (solicitud directa del usuario)
+- **Cambios realizados**:
+  - **Reglas (`AGENTS.md`)**: conservadas intactas las secciones 1–7 (regla de no tocar backend, alcance `PLAYER`, MVVM, resiliencia offline, seguridad `--dart-define`, Git y filosofía) y añadida sección 8 con memoria persistente y flujo de 5 equipos SDLC; actualizadas referencias de repos a `tamanaco-back` / `tamanaco-front`.
+  - **Skills (`.agents/skills/`)**: creadas las 7 skills adaptadas a Flutter/Dart (`orchestrator-sdlc`, `team-1-requirements`, `team-2-design`, `team-3-implement`, `team-3-verify`, `team-4-sqa`, `team-5-deploy`).
+  - **Workflows (`.agents/workflows/`)**: creados `verify_implementation.py` (verificadores paralelos solo-lectura `flutter-architecture` + `flutter-contracts-security`) y `run_sqa_pipeline.py` (SQA estático + dinámico).
+  - **Docs y Plantillas**: creados `docs/PROJECT_CONTEXT.md`, `docs/BITACORA.md`, `docs/specs/_TEMPLATE_SPEC.md`, `docs/specs/_TEMPLATE_DESIGN.md` y `docs/adr/_TEMPLATE_ADR.md`.
+  - **CI**: creado `.github/workflows/ci.yml` (`flutter pub get`, `flutter analyze`, `flutter test` en PRs/pushes hacia `dev` y `main`).
+- **Decisiones tomadas**: mantener intacta la arquitectura MVVM actual y los workflows independientes del backend.
+- **Brechas / Dependencias API (`tamanaco-back`)**: Ninguna.
+- **Verificación y SQA**: `flutter analyze` (`0` errores, `0` warnings; `49` avisos `info` preexistentes de deprecación `package:flutter/material.dart` → `package:material_ui/material_ui.dart`) y `flutter test` (`112/112` tests PASSED).
+- **Pendientes / Bloqueos**: Abrir PR desde `feature/agentic-sdlc-workflow` hacia `dev`.
+
+---
+
+## 2026-12-31 — [PR #2] Alertas de pago, filtro drill-down e iconos de cuenta
+- **Equipo / Fase**: Implementación + Merge (`f93489a` / `bdaa3bb`)
+- **Cambios realizados**: agregadas alertas de pago en `notifications`, modal de filtros drill-down reutilizable (`drill_down_filter_sheet.dart`) en `matches`/`directory`, e intercambio de iconos de movimientos en `finances`.
+- **Otros hitos recientes en `dev`**:
+  - `1dc869d`: alineación de versiones AGP y KGP en buildscript de plugins Android.
+  - `b01f3bc`: próximos partidos con filtro por torneo, gestión de fotos de perfil y cascada estado/municipio.
+  - `630cf52`: solicitud de permisos de notificación en primer lanzamiento con pre-diálogo.
+  - `8dfb921`: rediseño del renderer y vista previa de flyers `9:16` con paridad 1:1 con web.
+  - `756d74c` (**PR #1**): integración de notificaciones push FCM/APNs (`firebase_core`, `firebase_messaging`, display foreground, deep links, hook en logout y pruebas unitarias).
