@@ -52,3 +52,8 @@ android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 *.p8
 
+# Environment files (never commit)
+.env
+.env.*
+!.env.example
+
