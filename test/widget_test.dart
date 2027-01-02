@@ -725,7 +725,7 @@ void main() {
     final tabs = tester.widgetList<Tab>(find.byType(Tab)).toList();
     expect(
       tabs.map((t) => t.text).toList(),
-      const <String>['Mis partidos', 'Inscritos', 'Grupos', 'Tabla', 'Llaves'],
+      const <String>['Mis partidos', 'Grupos', 'Tabla', 'Llaves', 'Inscritos'],
     );
     expect(
       find.text('Carlos Pérez Mendoza vs Luis Alberto Paz'),

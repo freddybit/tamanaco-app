@@ -22,6 +22,20 @@
 
 ---
 
+## 2027-01-02 — [TAM-11] Reordenamiento de pestañas en detalle de torneo
+- **Equipo / Fase**: Implementación / Tests de Widget
+- **Rama / PR**: `feature/TAM-11-tournament-tabs-order` (desde `dev`)
+- **Spec / Diseño**: N/A (Sesión 2 de P-TAM-1)
+- **Cambios realizados**:
+  - **Vista (`lib/features/tournaments/presentation/views/tournament_detail_view.dart`)**: reordenadas pestañas de `TabBar` y vistas de `TabBarView` a `Mis partidos → Grupos → Tabla → Llaves → Inscritos`; fijado `height: 46` en cada `Tab` (>= 44×44 px); actualizado comentario descriptivo de la clase. Conservados `CacheBanner` y paleta dinámica (`TournamentTheme.fromHex`).
+  - **Tests (`test/features/tournaments/tournament_detail_view_test.dart`, `test/widget_test.dart`)**: creada prueba de widget en `360×800` validando orden exacto, tap targets >= 44×44 px, navegación sin overflow por las 5 pestañas, paleta dinámica en `SliverAppBar` (`#1C47C6`) y visibilidad de `CacheBanner` cuando se sirve desde caché. Actualizada aserción de orden en `test/widget_test.dart`.
+- **Decisiones tomadas**: mantener `TabBar` scrollable con `height: 46` para evitar compresión de etiquetas en pantallas desde `360px` y cumplir tap targets mínimos.
+- **Brechas / Dependencias API (`tamanaco-back`)**: Ninguna.
+- **Verificación y SQA**: `flutter analyze` (`0` errores, `0` warnings; `50` avisos `info` de deprecación `package:flutter/material.dart` → `package:material_ui/material_ui.dart`, `49` preexistentes + `1` en el nuevo test) y `flutter test` (`tournament_detail_view_test.dart` + `widget_test.dart`: `15/15` PASSED; resto de la suite verificado en corrida previa: `112/112` PASSED, `114` tests en verde).
+- **Pendientes / Bloqueos**: Abrir PR desde `feature/TAM-11-tournament-tabs-order` hacia `dev`.
+
+---
+
 ## 2027-01-01 — [AGENTIC-SDLC] Implementación del flujo agéntico de 5 equipos en `tamanaco-app`
 - **Equipo / Fase**: Infraestructura Agéntica / CI
 - **Rama / PR**: `feature/agentic-sdlc-workflow` (desde `dev`)
