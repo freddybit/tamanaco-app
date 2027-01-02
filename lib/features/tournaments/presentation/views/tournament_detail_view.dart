@@ -21,8 +21,8 @@ import '../view_models/tournaments_view_model.dart';
 import 'participant_stats_sheet.dart';
 
 /// Dynamic-themed detail view for `/tournaments/portal/:tourKey` with a
-/// collapsible `SliverAppBar`, 5 pinned tabs (`Mis partidos`, `Inscritos`,
-/// `Grupos`, `Tabla`, `Llaves`), Round-Robin cross-matrix, zoomable bracket
+/// collapsible `SliverAppBar`, 5 pinned tabs (`Mis partidos`, `Grupos`,
+/// `Tabla`, `Llaves`, `Inscritos`), Round-Robin cross-matrix, zoomable bracket
 /// tree, own-match quick actions, clickable participant stats, and offline
 /// support.
 class TournamentDetailView extends StatefulWidget {
@@ -176,11 +176,11 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                               indicatorWeight: 3,
                               onTap: (_) => HapticFeedback.selectionClick(),
                               tabs: const <Tab>[
-                                Tab(text: 'Mis partidos'),
-                                Tab(text: 'Inscritos'),
-                                Tab(text: 'Grupos'),
-                                Tab(text: 'Tabla'),
-                                Tab(text: 'Llaves'),
+                                Tab(height: 46, text: 'Mis partidos'),
+                                Tab(height: 46, text: 'Grupos'),
+                                Tab(height: 46, text: 'Tabla'),
+                                Tab(height: 46, text: 'Llaves'),
+                                Tab(height: 46, text: 'Inscritos'),
                               ],
                             ),
                           ),
@@ -207,12 +207,6 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                           palette: palette,
                           onReload: _load,
                         ),
-                        _ParticipantsTab(
-                          tourKey: detail.tournament.tourKey,
-                          participants: detail.participations,
-                          myParticipationKey: detail.myParticipationKey,
-                          palette: palette,
-                        ),
                         _GroupsTab(
                           tourKey: detail.tournament.tourKey,
                           standingsByStage: detail.standingsByStage,
@@ -230,6 +224,12 @@ class _TournamentDetailViewState extends State<TournamentDetailView> {
                         ),
                         _BracketsTab(
                           stages: detail.stages,
+                          myParticipationKey: detail.myParticipationKey,
+                          palette: palette,
+                        ),
+                        _ParticipantsTab(
+                          tourKey: detail.tournament.tourKey,
+                          participants: detail.participations,
                           myParticipationKey: detail.myParticipationKey,
                           palette: palette,
                         ),
