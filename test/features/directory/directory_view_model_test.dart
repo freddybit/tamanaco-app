@@ -68,7 +68,7 @@ const _samplePlayers = <DirectoryPlayer>[
     sex: 'M',
     clubs: <DirectoryClub>[DirectoryClub(clubKey: 1, clubName: 'Tamanaco')],
     tennisCategories: <DirectoryCategory>[
-      DirectoryCategory(catKey: 2, categoryName: '3ra', rankingPosition: 4),
+      DirectoryCategory(catKey: 2, categoryName: '3ra', rankingPoints: 400),
     ],
     stats: PlayerStats(
       matchesPlayed: 8,

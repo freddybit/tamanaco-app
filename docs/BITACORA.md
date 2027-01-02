@@ -22,6 +22,25 @@
 
 ---
 
+## 2027-01-02 — [TAM-6] Migración de contrato `rankingPosition` → `rankingPoints` y `lastUpdate` opcional
+- **Equipo / Fase**: Implementación + Pruebas Unitarias/Widgets (`tamanaco-app`; sin cambios en `tamanaco-back`)
+- **Rama / PR**: `fix/TAM-6-ranking-points-contract` (desde `dev`, sin push directo a `dev`/`main`)
+- **Spec / Diseño**: Alineación con `tamanaco-back` (`feature/TAM-4-5-6-player-validations-ranking`)
+- **Cambios realizados**:
+  - **Modelos (`lib/features/`)**:
+    - `lib/features/directory/domain/models/directory_player.dart` (`DirectoryCategory`): `rankingPosition` → `rankingPoints` + `lastUpdate?` (con fallback `json['rankingPoints'] ?? json['rankingPosition']` en `fromJson` para caché local previa; serializa `rankingPoints` y `lastUpdate` en `toJson`).
+    - `lib/features/profile/domain/models/player_profile.dart` (`PlayerCategoryBadge`): `rankingPosition` → `rankingPoints` + `lastUpdate?` (con mismo fallback en ambas ramas de `fromJson`).
+    - `lib/features/tournaments/domain/models/portal_tournament.dart` (`ParticipantStatsPlayer`): `rankingPosition` → `rankingPoints` (con fallback en `fromJson`).
+  - **Vistas (`lib/features/`)**:
+    - `lib/features/tournaments/presentation/views/participant_stats_sheet.dart`: chip de jugador actualizado de `#${pl.rankingPosition}` a `${pl.rankingPoints} pts`.
+  - **Tests (`test/`)**: actualizados `test/widget_test.dart`, `test/features/directory/directory_view_model_test.dart` y `test/features/tournaments/tournaments_view_model_test.dart`.
+- **Decisiones tomadas**: conservar fallback `json['rankingPoints'] ?? json['rankingPosition']` únicamente en `fromJson` para evitar que entradas antiguas de caché offline rompan la lectura durante la transición.
+- **Brechas / Dependencias API (`tamanaco-back`)**: Ninguna adicional; requiere desplegar `tamanaco-back` con `feature/TAM-4-5-6-player-validations-ranking` y ejecutar `sql/apply-player-validations-ranking-update.sql` en Neon.
+- **Verificación y SQA**: `flutter analyze` (`0` errores, `0` warnings; `50` avisos `info` preexistentes de deprecación `package:flutter/material.dart` → `package:material_ui/material_ui.dart`) y `flutter test` (**`117/117` tests PASSED**).
+- **Pendientes / Bloqueos**: Abrir PR desde `fix/TAM-6-ranking-points-contract` hacia `dev` coordinado con `tamanaco-back` (`TAM-4/5/6`).
+
+---
+
 ## 2027-01-02 — [TAM-11] Reordenamiento de pestañas en detalle de torneo
 - **Equipo / Fase**: Implementación / Tests de Widget
 - **Rama / PR**: `feature/TAM-11-tournament-tabs-order` (desde `dev`)

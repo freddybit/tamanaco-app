@@ -145,12 +145,14 @@ final class PlayerCategoryBadge {
   const PlayerCategoryBadge({
     required this.catKey,
     required this.categoryName,
-    required this.rankingPosition,
+    required this.rankingPoints,
+    this.lastUpdate,
   });
 
   final int catKey;
   final String categoryName;
-  final int rankingPosition;
+  final int rankingPoints;
+  final String? lastUpdate;
 
   factory PlayerCategoryBadge.fromJson(Map<String, Object?> json) {
     final nested = jsonMap(json['tennisCategory']);
@@ -158,20 +160,23 @@ final class PlayerCategoryBadge {
       return PlayerCategoryBadge(
         catKey: jsonInt(nested['catKey']),
         categoryName: jsonString(nested['categoryName']),
-        rankingPosition: jsonInt(json['rankingPosition']),
+        rankingPoints: jsonInt(json['rankingPoints'] ?? json['rankingPosition']),
+        lastUpdate: jsonNullableString(json['lastUpdate']),
       );
     }
     return PlayerCategoryBadge(
       catKey: jsonInt(json['catKey']),
       categoryName: jsonString(json['categoryName']),
-      rankingPosition: jsonInt(json['rankingPosition']),
+      rankingPoints: jsonInt(json['rankingPoints'] ?? json['rankingPosition']),
+      lastUpdate: jsonNullableString(json['lastUpdate']),
     );
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
         'catKey': catKey,
         'categoryName': categoryName,
-        'rankingPosition': rankingPosition,
+        'rankingPoints': rankingPoints,
+        'lastUpdate': lastUpdate,
       };
 }
 

@@ -173,7 +173,7 @@ void main() {
         <String, Object?>{
           'profileKey': 42,
           'fullName': 'Carlos Pérez',
-          'rankingPosition': 4,
+          'rankingPoints': 400,
         },
       ],
       'totals': <String, Object?>{
