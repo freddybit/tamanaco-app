@@ -413,9 +413,10 @@ class PushNotificationService {
 
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
     final data = message.data;
-    final rawChannelId = data['channelId']?.toString() ??
-        message.notification?.android?.channelId;
-    final channel = NotificationChannels.byId(rawChannelId);
+    final channel = NotificationChannels.resolveForRemoteData(
+      data,
+      androidChannelId: message.notification?.android?.channelId,
+    );
     if (!_isChannelEnabled(channel)) return;
 
     final title = message.notification?.title ??

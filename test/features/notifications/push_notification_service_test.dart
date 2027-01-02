@@ -416,4 +416,135 @@ void main() {
       '/notifications/devices/abc%3Adef%2Fghi',
     );
   });
+
+  test('account channel is configured with highPriority for Android', () {
+    expect(NotificationChannels.account.id, 'tamanaco_account');
+    expect(NotificationChannels.account.highPriority, isTrue);
+  });
+
+  test('foreground charge_registered and account_pending_regularization resolve account channel and respect accountAlerts',
+      () async {
+    var prefs = const NotificationPreferences(
+      matchReminders: false,
+      accountAlerts: true,
+    );
+    final scopedService = PushNotificationService(
+      remoteClient: remoteClient,
+      localGateway: localGateway,
+      repository: repository,
+      messagingClient: messagingClient,
+      preferencesReader: () => prefs,
+      platformOverride: 'IOS',
+    );
+    addTearDown(scopedService.dispose);
+
+    await scopedService.initialize(onNavigate: navigated.add);
+
+    // Charge push WITHOUT channelId in data (e.g., iOS payload) must still
+    // resolve to tamanaco_account and NOT be muted by matchReminders: false.
+    messagingClient.onMessageController.add(
+      const RemoteMessage(
+        messageId: 'charge-msg-1',
+        notification: RemoteNotification(
+          title: 'Nuevo cargo registrado',
+          body: 'Inscripción · Open Tamanaco · USD 50.00',
+        ),
+        data: <String, dynamic>{
+          'type': 'charge_registered',
+          'route': '/portal/profile/account',
+          'chargeKey': '301',
+        },
+      ),
+    );
+    // Charge push WITH explicit channelId in data.
+    messagingClient.onMessageController.add(
+      const RemoteMessage(
+        messageId: 'charge-msg-2',
+        notification: RemoteNotification(
+          title: 'Aviso de estado de cuenta',
+          body: 'Tu cuenta presenta cargos pendientes por regularizar.',
+        ),
+        data: <String, dynamic>{
+          'type': 'account_pending_regularization',
+          'route': '/portal/profile/account',
+          'channelId': 'tamanaco_account',
+        },
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(localGateway.shown.length, 2);
+    expect(localGateway.shown[0].channel.id, NotificationChannels.account.id);
+    expect(
+      NotificationPayload.tryParse(localGateway.shown[0].payload)?.route,
+      AppRoutes.account,
+    );
+    expect(localGateway.shown[1].channel.id, NotificationChannels.account.id);
+    expect(
+      NotificationPayload.tryParse(localGateway.shown[1].payload)?.route,
+      AppRoutes.account,
+    );
+
+    // When accountAlerts is disabled, account push notifications are suppressed.
+    prefs = const NotificationPreferences(
+      matchReminders: true,
+      accountAlerts: false,
+    );
+    messagingClient.onMessageController.add(
+      const RemoteMessage(
+        messageId: 'charge-msg-3',
+        notification: RemoteNotification(
+          title: 'Nuevo cargo registrado',
+          body: 'Inscripción · Copa · USD 40.00',
+        ),
+        data: <String, dynamic>{
+          'type': 'charge_registered',
+          'chargeKey': '302',
+        },
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(localGateway.shown.length, 2);
+  });
+
+  test('charge_registered and account_pending_regularization taps navigate to AppRoutes.account and generate distinct IDs',
+      () async {
+    messagingClient.initialMessage = const RemoteMessage(
+      messageId: 'init-charge-1',
+      data: <String, dynamic>{
+        'type': 'charge_registered',
+        'chargeKey': '501',
+      },
+    );
+
+    await service.initialize(onNavigate: navigated.add);
+    expect(navigated.length, 1);
+    expect(navigated.first.route, AppRoutes.account);
+
+    messagingClient.onOpenedAppController.add(
+      const RemoteMessage(
+        messageId: 'open-reg-1',
+        data: <String, dynamic>{
+          'type': 'account_pending_regularization',
+        },
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(navigated.length, 2);
+    expect(navigated.last.route, AppRoutes.account);
+
+    final id1 = NotificationIds.fromRemoteMessage(null, <String, dynamic>{
+      'type': 'charge_registered',
+      'chargeKey': '501',
+    });
+    final id2 = NotificationIds.fromRemoteMessage(null, <String, dynamic>{
+      'type': 'charge_registered',
+      'chargeKey': '502',
+    });
+    expect(id1, inInclusiveRange(700000, 899999));
+    expect(id2, inInclusiveRange(700000, 899999));
+    expect(id1, isNot(equals(id2)));
+  });
 }
