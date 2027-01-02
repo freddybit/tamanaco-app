@@ -9,6 +9,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/presentation/view_models/auth_view_model.dart';
+import 'features/finances/presentation/view_models/finances_view_model.dart';
 import 'features/matches/presentation/view_models/matches_view_model.dart';
 import 'features/notifications/domain/models/notification_models.dart';
 import 'features/notifications/presentation/view_models/notifications_view_model.dart';
@@ -199,8 +200,11 @@ class _TamanacoAppState extends State<TamanacoApp>
     }
 
     if (payload.route == AppRoutes.account) {
-      router.go(AppRoutes.profile);
-      router.push(AppRoutes.account);
+      final financesVm = context.read<FinancesViewModel?>();
+      if (financesVm != null) {
+        unawaited(financesVm.load());
+      }
+      router.go(AppRoutes.account);
       return;
     }
 

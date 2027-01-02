@@ -47,7 +47,7 @@ final class NotificationChannels {
     name: 'Estado de cuenta',
     description:
         'Nuevos cargos pendientes, pagos registrados y alertas de solvencia.',
-    highPriority: false,
+    highPriority: true,
   );
 
   static const List<NotificationChannelSpec> all = <NotificationChannelSpec>[
@@ -61,6 +61,42 @@ final class NotificationChannels {
     if (id == null || id.trim().isEmpty) return matchReminders;
     for (final spec in all) {
       if (spec.id == id.trim()) return spec;
+    }
+    return matchReminders;
+  }
+
+  static NotificationChannelSpec resolveForRemoteData(
+    Map<String, dynamic> data, {
+    String? androidChannelId,
+  }) {
+    final dataChannelId = data['channelId']?.toString().trim();
+    if (dataChannelId != null && dataChannelId.isNotEmpty) {
+      for (final spec in all) {
+        if (spec.id == dataChannelId) return spec;
+      }
+    }
+
+    final trimmedAndroidId = androidChannelId?.trim();
+    if (trimmedAndroidId != null && trimmedAndroidId.isNotEmpty) {
+      for (final spec in all) {
+        if (spec.id == trimmedAndroidId) return spec;
+      }
+    }
+
+    final type = data['type']?.toString().trim();
+    if (type == 'charge_registered' ||
+        type == 'payment_registered' ||
+        type == 'account_pending_regularization') {
+      return account;
+    }
+    if (type == 'match_disputed' ||
+        (type != null &&
+            (type.startsWith('match_proposal') ||
+                type.startsWith('match_result')))) {
+      return matchResults;
+    }
+    if (type != null && type.startsWith('tournament_')) {
+      return tournaments;
     }
     return matchReminders;
   }

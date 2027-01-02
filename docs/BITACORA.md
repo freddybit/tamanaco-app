@@ -22,6 +22,26 @@
 
 ---
 
+## 2027-01-02 — [TAM-2] Auditoría y corrección push de cargo por inscripción
+- **Equipo / Fase**: Implementación / Auditoría E2E
+- **Rama / PR**: `fix/TAM-2-push-registration-charge` (desde `dev`)
+- **Spec / Diseño**: N/A (Sesión 2 de P-TAM-1)
+- **Cambios realizados**:
+  - **Dominio (`lib/features/notifications/domain/models/notification_models.dart`)**: `NotificationChannels.account` (`tamanaco_account`) elevado a `highPriority: true` (alineado con `android.priority: 'high'` y `apns-priority: '10'` de `tamanaco-back`); agregado `NotificationChannels.resolveForRemoteData()` con fallback por `type` (`charge_registered`, `payment_registered`, `account_pending_regularization`, etc.) cuando falta `channelId` en `data` (p. ej. payloads iOS).
+  - **Servicio (`lib/features/notifications/data/services/push_notification_service.dart`)**: `_handleForegroundMessage` ahora usa `NotificationChannels.resolveForRemoteData(...)` para evitar caer erróneamente en `tamanaco_match_reminders` y ser silenciado por `prefs.matchReminders`.
+  - **Navegación (`lib/app.dart`)**: en deep-link hacia `AppRoutes.account` (`/portal/profile/account`), reemplazada secuencia `router.go(profile) + router.push(account)` por `router.go(AppRoutes.account)` (evita duplicados en pila) y se dispara recarga de `FinancesViewModel.load()` si está disponible.
+  - **Tests (`test/features/notifications/push_notification_service_test.dart`)**: agregadas pruebas de prioridad alta de `tamanaco_account`, resolución de canal con/sin `channelId`, respeto a `accountAlerts` vs `matchReminders`, deep-links `charge_registered`/`account_pending_regularization` e IDs únicos por `chargeKey`.
+- **Auditoría E2E (hallazgos externos)**:
+  - **Backend (`tamanaco-back`, solo lectura)**: `participations.service.ts` dispara `notifyChargeRegistered` (`type: 'charge_registered'`, `channelId: 'tamanaco_account'`, `route: '/portal/profile/account'`) y `notifyAccountPendingRegularization` (`type: 'account_pending_regularization'`). `fcm.service.ts` deshabilita el envío FCM si faltan credenciales Firebase Admin en Cloud Run (`FIREBASE_PROJECT_ID` + `FIREBASE_CLIENT_EMAIL`/`FIREBASE_PRIVATE_KEY`, o `FIREBASE_SERVICE_ACCOUNT_JSON`, o `GOOGLE_APPLICATION_CREDENTIALS`/`FIREBASE_USE_ADC=true`).
+  - **Nativo Android**: `android/app/google-services.json` presente localmente (ignorado por Git; `project_id: tamanaco-f0dab`, `package_name: com.tamanaco.tamanaco_app` coincide con `applicationId`), plugin `com.google.gms.google-services` activo en `android/app/build.gradle.kts`, `AndroidManifest.xml` con `POST_NOTIFICATIONS` e ícono `ic_stat_tamanaco`.
+  - **Nativo iOS (faltante)**: falta `ios/Runner/GoogleService-Info.plist`, clave `.p8` de APNs cargada en Firebase Console y capability Push Notifications (`aps-environment`) en Xcode.
+- **Decisiones tomadas**: resolver el canal de foreground de manera determinística por `data.channelId` → `android.channelId` → `data.type` antes de evaluar preferencias locales.
+- **Brechas / Dependencias API (`tamanaco-back`)**: Ninguna en contratos REST; verificar en Cloud Run que las variables Firebase Admin estén activas.
+- **Verificación y SQA**: `flutter analyze` (`0` errores, `0` warnings; `49` avisos `info` preexistentes de deprecación `package:flutter/material.dart` → `package:material_ui/material_ui.dart`) y `flutter test` (`115/115` tests PASSED).
+- **Pendientes / Bloqueos**: Configurar archivos nativos iOS (`GoogleService-Info.plist`, `.p8`, capability Push Notifications) y verificar variables Firebase Admin en Cloud Run.
+
+---
+
 ## 2027-01-01 — [AGENTIC-SDLC] Implementación del flujo agéntico de 5 equipos en `tamanaco-app`
 - **Equipo / Fase**: Infraestructura Agéntica / CI
 - **Rama / PR**: `feature/agentic-sdlc-workflow` (desde `dev`)
