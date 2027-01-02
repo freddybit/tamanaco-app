@@ -535,18 +535,20 @@ final class ParticipantStatsPlayer {
   const ParticipantStatsPlayer({
     required this.profileKey,
     required this.fullName,
-    this.rankingPosition,
+    this.rankingPoints,
   });
 
   final int profileKey;
   final String fullName;
-  final int? rankingPosition;
+  final int? rankingPoints;
 
   factory ParticipantStatsPlayer.fromJson(Map<String, Object?> json) {
     return ParticipantStatsPlayer(
       profileKey: jsonInt(json['profileKey']),
       fullName: jsonString(json['fullName']),
-      rankingPosition: jsonNullableInt(json['rankingPosition']),
+      rankingPoints: jsonNullableInt(
+        json['rankingPoints'] ?? json['rankingPosition'],
+      ),
     );
   }
 }

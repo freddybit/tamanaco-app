@@ -192,7 +192,7 @@ final class _FakeTournamentsRemoteService extends TournamentsRemoteService {
         <String, Object?>{
           'profileKey': 1,
           'fullName': 'Carlos Pérez Mendoza',
-          'rankingPosition': 1,
+          'rankingPoints': 100,
         },
       ],
       'totals': <String, Object?>{

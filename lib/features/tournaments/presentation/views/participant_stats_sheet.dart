@@ -250,8 +250,8 @@ class _ParticipantStatsSheetState extends State<_ParticipantStatsSheet> {
                                           .primary,
                                     ),
                                     label: Text(
-                                      pl.rankingPosition != null
-                                          ? '${pl.fullName} · #${pl.rankingPosition}'
+                                      pl.rankingPoints != null
+                                          ? '${pl.fullName} · ${pl.rankingPoints} pts'
                                           : pl.fullName,
                                     ),
                                     visualDensity: VisualDensity.compact,

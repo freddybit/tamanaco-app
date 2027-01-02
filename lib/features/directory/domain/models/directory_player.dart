@@ -25,20 +25,23 @@ final class DirectoryCategory {
     required this.catKey,
     required this.categoryName,
     this.rankingName,
-    required this.rankingPosition,
+    required this.rankingPoints,
+    this.lastUpdate,
   });
 
   final int catKey;
   final String categoryName;
   final String? rankingName;
-  final int rankingPosition;
+  final int rankingPoints;
+  final String? lastUpdate;
 
   factory DirectoryCategory.fromJson(Map<String, Object?> json) {
     return DirectoryCategory(
       catKey: jsonInt(json['catKey']),
       categoryName: jsonString(json['categoryName']),
       rankingName: jsonNullableString(json['rankingName']),
-      rankingPosition: jsonInt(json['rankingPosition']),
+      rankingPoints: jsonInt(json['rankingPoints'] ?? json['rankingPosition']),
+      lastUpdate: jsonNullableString(json['lastUpdate']),
     );
   }
 
@@ -46,7 +49,8 @@ final class DirectoryCategory {
         'catKey': catKey,
         'categoryName': categoryName,
         'rankingName': rankingName,
-        'rankingPosition': rankingPosition,
+        'rankingPoints': rankingPoints,
+        'lastUpdate': lastUpdate,
       };
 }
 
